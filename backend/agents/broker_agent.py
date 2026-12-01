@@ -219,43 +219,46 @@ class BrokerAgent:
                     "reason": "Retained: Matches active Strategy 1 top recommendations."
                 })
 
-        # 3. Phase 1 Execution: Dispatch SELL Orders via Robinhood Client
+        # 3. Phase 1 Policy: Afternoon Buys NEVER auto-sell existing stocks without explicit approval.
+        # In LIVE_APPROVAL, displaced holdings are staged as PENDING_APPROVAL in the plan.
+        # In all other modes, displaced holdings are retained (no unapproved sell orders dispatched).
         executed_sells = []
         actual_liquidation_proceeds = 0.0
 
-        # Irrespective of Operating Mode (Approval or Auto), selling is automatic without waiting for approval
-        sell_client = self.client
-        if current_mode == "LIVE_APPROVAL" and sell_decisions:
-            from trading.live_gateway import LiveExecutionGateway
-            sell_client = LiveExecutionGateway(mode="LIVE_APPROVAL")
-
         for s in sell_decisions:
-            res = sell_client.place_stock_order(
-                symbol=s["symbol"],
-                action="SELL",
-                quantity=s["quantity"],
-                price=s["price"]
-            )
-            success = bool(res.get("success"))
-            proceeds = s["estimated_proceeds"] if success else 0.0
-            if success:
-                actual_liquidation_proceeds += proceeds
+            if current_mode == "LIVE_APPROVAL":
+                executed_sells.append({
+                    "symbol": s["symbol"],
+                    "action": "SELL",
+                    "quantity": s["quantity"],
+                    "price": s["price"],
+                    "proceeds": s["estimated_proceeds"],
+                    "status": "PENDING_APPROVAL",
+                    "mcp_response": "Staged for approval: Afternoon Buys will not sell existing stocks without approval."
+                })
+            else:
+                executed_sells.append({
+                    "symbol": s["symbol"],
+                    "action": "SELL",
+                    "quantity": s["quantity"],
+                    "price": s["price"],
+                    "proceeds": 0.0,
+                    "status": "HELD_APPROVAL_REQUIRED",
+                    "mcp_response": "Skipped sell: Afternoon Buys does not sell existing stocks without approval."
+                })
+                # Keep displaced holding in retained list since it was not liquidated
+                keep_decisions.append({
+                    "symbol": s["symbol"],
+                    "quantity": s["quantity"],
+                    "current_price": s["price"],
+                    "rank": None,
+                    "reason": "Retained: Afternoon Buys does not sell existing stocks without approval."
+                })
 
-            executed_sells.append({
-                "symbol": s["symbol"],
-                "action": "SELL",
-                "quantity": s["quantity"],
-                "price": s["price"],
-                "proceeds": s["estimated_proceeds"],
-                "status": "FILLED" if success else "FAILED",
-                "mcp_response": res.get("message") or res.get("error")
-            })
-
-        # 4. Refresh portfolio state post-liquidation to get exact cash & guardrails
+        # 4. Refresh portfolio state to get exact cash & guardrails (using currently available cash only)
         post_sell_portfolio = self.client.get_portfolio()
-        effective_buying_power = round(initial_cash + actual_liquidation_proceeds, 2)
-        # Ensure available deployable cash includes initial cash + realized liquidation proceeds
-        available_cash = max(float(post_sell_portfolio.get("cash_available", 0.0)), effective_buying_power)
+        effective_buying_power = round(initial_cash, 2)
+        available_cash = float(post_sell_portfolio.get("cash_available", effective_buying_power))
 
         guardrails = post_sell_portfolio.get("guardrails", {})
         daily_spend_limit = float(guardrails.get("daily_spend_limit", 5000.0))
@@ -272,14 +275,11 @@ class BrokerAgent:
             effective_cap_pct = 25.0
         max_pos_cap_dollars = total_equity * (effective_cap_pct / 100.0)
 
-        # Track existing market values for position cap checks
+        # Track existing market values for position cap checks (existing holdings remain intact)
         existing_holdings_val = {
             h["symbol"]: float(h.get("market_value", h.get("total_value", 0.0)))
             for h in post_sell_portfolio.get("holdings", [])
         }
-        # In shadow or planning mode, remove liquidated symbols from existing_holdings_val
-        for s in sell_decisions:
-            existing_holdings_val.pop(s["symbol"], None)
 
         # 5. Phase 2 Execution: Determine and Dispatch BUY Orders for Stocks & Options
         # Uses dynamic portfolio-aware capital allocation across qualified candidates and adaptively sizes.
@@ -643,6 +643,15 @@ class BrokerAgent:
                     "total_value": b["total_cost"]
                 })
 
+        filled_sells = [s for s in executed_sells if s.get("status") == "FILLED"]
+        pending_or_held_sells = [s for s in executed_sells if s.get("status") != "FILLED"]
+        sell_note = (
+            f"Liquidated {len(filled_sells)} positions (${actual_liquidation_proceeds:,.2f}); "
+            f"{len(pending_or_held_sells)} existing holding(s) preserved (sell requires approval)."
+            if pending_or_held_sells
+            else f"Liquidated {len(filled_sells)} positions generating ${actual_liquidation_proceeds:,.2f} cash."
+        )
+
         execution_report = {
             "success": True,
             "agent_name": self.name,
@@ -657,7 +666,7 @@ class BrokerAgent:
             "total_portfolio_equity": round(total_equity, 2),
             "comparative_analysis": {
                 "holdings_before": len(current_holdings),
-                "liquidations_count": len(executed_sells),
+                "liquidations_count": len(filled_sells),
                 "retained_count": len(keep_decisions),
                 "incoming_recommendations_count": len(recommendations)
             },
@@ -669,7 +678,7 @@ class BrokerAgent:
             "updated_holdings": projected_holdings,
             "updated_options": post_sell_portfolio.get("option_positions", []),
             "execution_summary": (
-                f"Rebalance completed: Liquidated {len(executed_sells)} positions generating ${actual_liquidation_proceeds:,.2f} cash. "
+                f"Afternoon Buys completed: {sell_note} "
                 f"Allocated ${total_spent_buys:,.2f} across {len(filled_stocks)} stock buys (leaving ${final_cash:,.2f} cash) "
                 f"in {getattr(self.client, 'environment', 'Robinhood Sandbox')} based on dynamic capital allocation."
             )

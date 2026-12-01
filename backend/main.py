@@ -628,18 +628,35 @@ def run_broker_morning_sell():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Broker Morning Sell failed: {str(e)}")
 
+@app.get("/api/agents/strategies")
+def get_agent_strategies():
+    """Returns all registered Afternoon Buy strategies available for the Brokers pipeline."""
+    from agents.backtester_agent import get_available_strategies, DEFAULT_STRATEGY_ID
+    from agents.pipeline import get_pipeline
+    pipeline = get_pipeline()
+    return {
+        "default_strategy_id": DEFAULT_STRATEGY_ID,
+        "selected_strategy_id": getattr(pipeline, "selected_strategy_id", DEFAULT_STRATEGY_ID),
+        "strategies": get_available_strategies(),
+    }
+
+
 @app.post("/api/agents/pipeline/run")
-def run_agents_pipeline():
+def run_agents_pipeline(strategy_id: str = "strategy_001"):
     """
-    Triggers the end-to-end automated linear data pipeline:
-    1. Backtester Agent runs Strategy 1 on Dow 30, Nasdaq 100, S&P 500 universe.
-    2. Broker Agent performs comparative portfolio analysis, calculates buying power from cash and sell liquidations.
-    3. Dispatches simulated stock and option orders directly to Robinhood MCP Sandbox.
+    Triggers the Afternoon Buy pipeline using the selected strategy (defaults to Strategy 001).
+    Does not sell any existing stock holdings without explicit approval.
     """
+    try:
+        from agents.backtester_agent import get_strategy_meta
+        get_strategy_meta(strategy_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
     try:
         from agents.pipeline import get_pipeline
         pipeline = get_pipeline()
-        report = pipeline.run_pipeline()
+        report = pipeline.run_pipeline(strategy_id=strategy_id)
         return report
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Pipeline execution failed: {str(e)}")

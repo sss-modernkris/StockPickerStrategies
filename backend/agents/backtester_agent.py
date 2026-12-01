@@ -32,6 +32,67 @@ from services.backtester import (
 
 logger = logging.getLogger("BacktesterAgent")
 
+DEFAULT_STRATEGY_ID = "strategy_001"
+
+AFTERNOON_BUY_STRATEGIES: List[Dict[str, Any]] = [
+    {
+        "id": "strategy_001",
+        "name": "Strategy 001",
+        "subtitle": "1-Week Momentum Screener (5 Filters)",
+        "label": "Strategy 001 — 1-Week Momentum Screener (5 Filters)",
+        "description": (
+            "Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 5 quantitative momentum filters: "
+            "Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, "
+            "MACD Histogram in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70). "
+            "Ranks qualified stocks by 1-Week Strategy Value descending and selects the Top 5 candidates."
+        ),
+        "filters": [
+            "Willy Market = Bull (Close > Willy VWAP)",
+            "1-Week Strategy Value > $10,000",
+            "MACD Histogram in (-0.5, 0.5)",
+            "MACD Slope > 0",
+            "RSI(14) in (30, 70)",
+        ],
+    },
+    {
+        "id": "strategy_002",
+        "name": "Strategy 002",
+        "subtitle": "1-Week Momentum + VWAP Band & Hold Rec (7 Filters)",
+        "label": "Strategy 002 — 1-Week Momentum + VWAP Band & Hold Rec (7 Filters)",
+        "description": (
+            "Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 7 quantitative momentum filters: "
+            "Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, "
+            "Price/Willy VWAP in (1.00, 1.02), Rec = Hold, "
+            "MACD Histogram in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70). "
+            "Ranks qualified stocks by 1-Week Strategy Value descending and selects the Top 5 candidates."
+        ),
+        "filters": [
+            "Willy Market = Bull (Close > Willy VWAP)",
+            "1-Week Strategy Value > $10,000",
+            "Price / Willy VWAP in (1.00, 1.02)",
+            "Rec = Hold (Close > Willy VWAP & Close Slope > 0)",
+            "MACD Histogram in (-0.5, 0.5)",
+            "MACD Slope > 0",
+            "RSI(14) in (30, 70)",
+        ],
+    },
+]
+
+
+def get_available_strategies() -> List[Dict[str, Any]]:
+    """Returns metadata for all registered Afternoon Buy strategies."""
+    return [dict(s) for s in AFTERNOON_BUY_STRATEGIES]
+
+
+def get_strategy_meta(strategy_id: str) -> Dict[str, Any]:
+    """Looks up strategy metadata by ID, raising ValueError if unknown."""
+    for s in AFTERNOON_BUY_STRATEGIES:
+        if s["id"] == strategy_id:
+            return dict(s)
+    valid_ids = [s["id"] for s in AFTERNOON_BUY_STRATEGIES]
+    raise ValueError(f"Unknown strategy_id '{strategy_id}'. Valid strategies: {valid_ids}")
+
+
 class BacktesterAgent:
     """Specialized AI Agent that systematically screens and backtests market universe daily."""
 
@@ -40,13 +101,31 @@ class BacktesterAgent:
         self.trigger_schedule = "14:00 EST (Every Trading Day)"
         logger.info(f"{self.name} initialized. Trigger schedule: {self.trigger_schedule}")
 
-    def run_daily_analysis(self) -> Dict[str, Any]:
+    def run_daily_analysis(self, strategy_id: str = DEFAULT_STRATEGY_ID) -> Dict[str, Any]:
         """
-        Executes Strategy 1 (1-Week lookback) screening on Dow 30, Nasdaq 100, and S&P 500 constituents.
-        Identifies high-viability setups and generates ranked execution recommendations.
+        Dispatches daily screening & backtesting for the requested Afternoon Buy strategy.
+        Supports Strategy 001 (5 filters) and Strategy 002 (7 filters).
+        """
+        meta = get_strategy_meta(strategy_id)
+        if strategy_id == "strategy_001":
+            return self._run_momentum_strategy(meta, require_vwap_band=False, require_hold_rec=False)
+        if strategy_id == "strategy_002":
+            return self._run_momentum_strategy(meta, require_vwap_band=True, require_hold_rec=True)
+        raise ValueError(f"Strategy '{strategy_id}' is registered but not implemented yet.")
+
+    def _run_momentum_strategy(
+        self,
+        meta: Dict[str, Any],
+        require_vwap_band: bool = False,
+        require_hold_rec: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Executes 1-Week lookback momentum screening on Dow 30, Nasdaq 100, and S&P 500 constituents.
+        - Strategy 001: 5 core filters
+        - Strategy 002: 5 core filters + Price/Willy VWAP in (1.00, 1.02) + Rec = Hold
         """
         start_time = datetime.datetime.now()
-        logger.info(f"[{self.name}] Starting systematic Strategy 1 (1-Week) backtest analysis...")
+        logger.info(f"[{self.name}] Starting systematic {meta['label']} backtest analysis...")
 
         # 1. Load universe tickers
         tickers = load_universe_tickers()
@@ -69,7 +148,7 @@ class BacktesterAgent:
 
         screened_candidates = []
 
-        # 2. Apply Strategy 1 Criteria (5 quantitative filters)
+        # 2. Apply Strategy Criteria
         for ticker in tickers:
             df = indicators.get(ticker)
             if df is None or latest_date not in df.index:
@@ -87,6 +166,17 @@ class BacktesterAgent:
             if any(pd.isna(x) for x in [macd_hist, macd_slope, rsi_14]):
                 continue
 
+            # Compute Price / Willy VWAP ratio and Action Recommendation (Rec) matching ComparisonTable.tsx
+            price_to_willy_vwap = close / willy_vwap
+            closes_up_to_latest = df.loc[:latest_date, 'Close'].dropna()
+            if len(closes_up_to_latest) >= 2:
+                prev_close = float(closes_up_to_latest.iloc[-2])
+                close_slope = close - prev_close
+                rec = "Hold" if (close > willy_vwap and close_slope > 0) else "Sell"
+            else:
+                close_slope = None
+                rec = "N/A"
+
             # Filter 1: Willy Market = Bull (Price > Willy VWAP)
             if close <= willy_vwap:
                 continue
@@ -97,20 +187,28 @@ class BacktesterAgent:
             if strat_val_1w <= 10000.0:
                 continue
 
-            # Filter 3: MACD Hist in (-0.5, 0.5)
+            # Optional Filter (Strategy 002): Price/Willy VWAP in (1.00, 1.02)
+            if require_vwap_band and not (1.00 < price_to_willy_vwap < 1.02):
+                continue
+
+            # Optional Filter (Strategy 002): Rec = Hold
+            if require_hold_rec and rec != "Hold":
+                continue
+
+            # Filter 3/5: MACD Hist in (-0.5, 0.5)
             if macd_hist <= -0.5 or macd_hist >= 0.5:
                 continue
 
-            # Filter 4: MACD Slope > 0
+            # Filter 4/6: MACD Slope > 0
             if macd_slope <= 0:
                 continue
 
-            # Filter 5: RSI 14 in (30, 70)
+            # Filter 5/7: RSI 14 in (30, 70)
             if rsi_14 <= 30 or rsi_14 >= 70:
                 continue
 
             # Compute Historical Volatility (30-day realized)
-            closes_history = df.loc[:latest_date, 'Close'].dropna()
+            closes_history = closes_up_to_latest
             sigma = calc_historical_volatility(closes_history, window=30)
             strike = get_atm_strike(close)
 
@@ -147,6 +245,8 @@ class BacktesterAgent:
                 "current_price": round(close, 2),
                 "willy_market": "Bull",
                 "willy_vwap": round(willy_vwap, 2),
+                "price_to_willy_vwap": round(price_to_willy_vwap, 4),
+                "rec": rec,
                 "macd_hist": round(macd_hist, 3),
                 "macd_slope": round(macd_slope, 4),
                 "rsi_14": round(rsi_14, 1),
@@ -185,12 +285,14 @@ class BacktesterAgent:
             "timestamp": start_time.strftime("%Y-%m-%d %H:%M:%S EST"),
             "trigger_schedule": self.trigger_schedule,
             "universe_scanned": len(tickers),
-            "strategy": "Strategy 1 (1-Week Lookback Momentum Screener)",
+            "strategy_id": meta["id"],
+            "strategy_name": meta["name"],
+            "strategy": meta["label"],
             "total_qualified": len(screened_candidates),
             "top_ranked_count": len(top_recommendations),
             "ranked_recommendations": top_recommendations,
             "execution_duration_sec": execution_duration_sec,
-            "summary_signal": f"Identified {len(top_recommendations)} high-viability setups from {len(tickers)} scanned index constituents."
+            "summary_signal": f"[{meta['name']}] Identified {len(top_recommendations)} high-viability setups from {len(tickers)} scanned index constituents."
         }
 
         logger.info(f"[{self.name}] Completed analysis: {len(top_recommendations)} recommendations generated in {execution_duration_sec}s")

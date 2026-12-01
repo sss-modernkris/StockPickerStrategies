@@ -33,6 +33,7 @@ class TradingPipeline:
     def __init__(self):
         self.backtester = BacktesterAgent()
         self.broker = BrokerAgent()
+        self.selected_strategy_id: str = "strategy_001"
         self.is_running = False
         self.last_run_time: Optional[str] = None
         self.last_report: Optional[Dict[str, Any]] = None
@@ -239,12 +240,15 @@ class TradingPipeline:
         finally:
             self.is_running = False
 
-    def run_pipeline(self, trigger_source: str = "MANUAL_TRIGGER") -> Dict[str, Any]:
+    def run_pipeline(self, trigger_source: str = "MANUAL_TRIGGER", strategy_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Executes the linear workflow:
-        Step 1: Backtester Agent screens universe (Dow, Nasdaq, S&P) and generates ranked signals.
-        Step 2: Broker Agent evaluates portfolio, executes sell liquidations, and places stock/option buys in Robinhood Sandbox.
+        Step 1: Backtester Agent screens universe (Dow, Nasdaq, S&P) using the selected strategy.
+        Step 2: Broker Agent evaluates portfolio and places buy orders without auto-selling existing stocks.
         """
+        active_strategy_id = strategy_id or self.selected_strategy_id
+        self.selected_strategy_id = active_strategy_id
+
         if self.is_running:
             logger.warning("Pipeline is already executing. Ignoring concurrent execution request.")
             return {
@@ -267,12 +271,12 @@ class TradingPipeline:
         self.is_running = True
         self.last_trigger_source = trigger_source
         
-        logger.info(f"================== [PIPELINE START - Mode: {current_mode} | Trigger: {trigger_source}] ==================")
-        logger.info("Step 1: Invoking Backtester Agent...")
+        logger.info(f"================== [PIPELINE START - Mode: {current_mode} | Strategy: {active_strategy_id} | Trigger: {trigger_source}] ==================")
+        logger.info(f"Step 1: Invoking Backtester Agent ({active_strategy_id})...")
 
         try:
             # 1. Backtest Analysis
-            backtest_result = self.backtester.run_daily_analysis()
+            backtest_result = self.backtester.run_daily_analysis(strategy_id=active_strategy_id)
             if not backtest_result.get("success"):
                 logger.error("Pipeline aborted: Backtester Agent returned failure.")
                 return {
@@ -295,6 +299,9 @@ class TradingPipeline:
                 "success": True,
                 "pipeline_name": f"Autonomous Daily Backtest & {current_mode} Execution Pipeline",
                 "trading_mode": current_mode,
+                "strategy_id": backtest_result.get("strategy_id", active_strategy_id),
+                "strategy_name": backtest_result.get("strategy_name", "Strategy 001"),
+                "strategy": backtest_result.get("strategy", "Strategy 001 — 1-Week Momentum Screener (5 Filters)"),
                 "trigger_source": trigger_source,
                 "execution_timestamp": start_time_ny.strftime(f"%Y-%m-%d %H:%M:%S {tz_abbr}"),
                 "total_duration_sec": duration,
@@ -302,6 +309,9 @@ class TradingPipeline:
                 "schedule_target": f"Morning Sell: {self.morning_sell_time_est} EST (Auto) | Afternoon Buy: {self.afternoon_buy_time_est} EST (Trading Days)",
                 "stage_1_backtester": {
                     "agent": self.backtester.name,
+                    "strategy_id": backtest_result.get("strategy_id", active_strategy_id),
+                    "strategy_name": backtest_result.get("strategy_name", "Strategy 001"),
+                    "strategy": backtest_result.get("strategy"),
                     "universe_scanned": backtest_result.get("universe_scanned"),
                     "total_qualified": backtest_result.get("total_qualified"),
                     "ranked_recommendations": backtest_result.get("ranked_recommendations", [])
@@ -358,6 +368,12 @@ class TradingPipeline:
         current_mode = state.get_mode()
         broker_status = f"CONNECTED_{current_mode}"
         
+        from agents.backtester_agent import get_strategy_meta
+        try:
+            active_strategy_label = get_strategy_meta(self.selected_strategy_id)["label"]
+        except ValueError:
+            active_strategy_label = self.selected_strategy_id
+
         return {
             "pipeline_active": True,
             "is_running": self.is_running,
@@ -378,11 +394,13 @@ class TradingPipeline:
             "has_report": self.last_report is not None,
             "last_summary": self.last_report.get("stage_2_broker", {}).get("execution_summary") if self.last_report else "No pipeline runs yet.",
             "pending_plan": approval.get_pending_plan(),
+            "selected_strategy_id": self.selected_strategy_id,
             "agents": {
                 "backtester": {
                     "name": self.backtester.name,
                     "status": "READY",
-                    "strategy": "Strategy 1 - 1 Week Momentum (5 Filters)"
+                    "strategy_id": self.selected_strategy_id,
+                    "strategy": active_strategy_label
                 },
                 "broker": {
                     "name": self.broker.name,
