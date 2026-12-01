@@ -8,7 +8,7 @@ import {
   TrendingUp, Cpu, Sliders, Play, Pause, PlayCircle, Shield, 
   ArrowUpRight, Landmark, Badge, CheckCircle2, AlertTriangle, ToggleLeft,
   Bot, Sparkles, Clock, ArrowRight, FileSpreadsheet, Layers, Activity, Check, Loader2, Zap, RotateCcw,
-  Eye, AlertCircle, XCircle, X, Scale
+  Eye, AlertCircle, XCircle, X, Scale, Download
 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api';
 import { logger } from '@/lib/logger';
@@ -256,6 +256,49 @@ export function BrokersPanel() {
   // Global messages
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [csvExportNotice, setCsvExportNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleExportHoldingsCsv = async () => {
+    const holdings = rhData?.holdings || [];
+    if (holdings.length === 0) {
+      setCsvExportNotice({ type: 'err', text: 'No active stock holdings to save.' });
+      return;
+    }
+    try {
+      setExportingCsv(true);
+      setCsvExportNotice(null);
+      const res = await fetch(`${API_BASE_URL}/api/rh/export-holdings-csv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          holdings: holdings.map((h) => ({
+            symbol: h.symbol,
+            total_quantity: h.total_quantity,
+            avg_buy_price: h.avg_buy_price,
+            current_price: h.current_price,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setCsvExportNotice({
+          type: 'ok',
+          text: `Saved ${data.filename} (${data.row_count} stock${data.row_count === 1 ? '' : 's'}) to project directory.`,
+        });
+      } else {
+        setCsvExportNotice({
+          type: 'err',
+          text: data.detail || 'Failed to save holdings CSV.',
+        });
+      }
+    } catch (err) {
+      logger.error('Failed to export active holdings CSV', err);
+      setCsvExportNotice({ type: 'err', text: 'Network error while saving CSV.' });
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   // --- Fetching & Configuration logic ---
 
@@ -1715,6 +1758,22 @@ export function BrokersPanel() {
                         <RefreshCcw className={`w-3 h-3 ${accountRefreshing ? 'animate-spin' : ''}`} />
                         Refresh
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleExportHoldingsCsv}
+                        disabled={exportingCsv || !rhData.holdings || rhData.holdings.length === 0}
+                        className="h-7 px-2.5 text-[11px] bg-sky-500/10 border-sky-500/30 text-sky-300 hover:bg-sky-500/20 hover:text-sky-200 flex items-center gap-1"
+                        title="Save active stock holdings to Daily_YYYYMMDD.csv in the project directory"
+                      >
+                        {exportingCsv ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Download className="w-3 h-3" />
+                        )}
+                        {exportingCsv ? 'Saving...' : 'Save CSV'}
+                      </Button>
                       {rhData.queued_orders && rhData.queued_orders.length > 0 && (
                         <span className="text-[11px] font-mono px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold flex items-center gap-1">
                           <Clock className="w-3 h-3 animate-pulse" />
@@ -1723,6 +1782,32 @@ export function BrokersPanel() {
                       )}
                     </div>
                   </div>
+                  {csvExportNotice && (
+                    <div
+                      className={`mt-2 px-3 py-1.5 rounded-md text-xs flex items-center justify-between border ${
+                        csvExportNotice.type === 'ok'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-destructive/15 border-destructive/30 text-red-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        {csvExportNotice.type === 'ok' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        {csvExportNotice.text}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCsvExportNotice(null)}
+                        className="opacity-70 hover:opacity-100 ml-2"
+                        aria-label="Dismiss CSV export notice"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
                   {/* Queued Orders Info Notice (when orders are queued outside regular hours) */}

@@ -285,6 +285,74 @@ def get_rh_activity_dashboard(starting_cash: float = 500.0):
 
     return compute_agentic_dashboard(portfolio=portfolio, orders=orders, starting_cash=starting_cash)
 
+
+class ExportHoldingItem(BaseModel):
+    symbol: str
+    total_quantity: float
+    avg_buy_price: float
+    current_price: Optional[float] = None
+
+
+class ExportHoldingsRequest(BaseModel):
+    holdings: List[ExportHoldingItem]
+
+
+@app.post("/api/rh/export-holdings-csv")
+def export_rh_holdings_csv(req: ExportHoldingsRequest):
+    if not req.holdings:
+        raise HTTPException(status_code=400, detail="No active stock holdings to export.")
+
+    date_str = datetime.now().strftime("%Y%m%d")
+    filename = f"Daily_{date_str}.csv"
+    filepath = os.path.join(BASE_DIR, filename)
+
+    fieldnames = [
+        "Symbol",
+        "Current Price",
+        "Date",
+        "Time",
+        "Change",
+        "Open",
+        "High",
+        "Low",
+        "Volume",
+        "Trade Date",
+        "Purchase Price",
+        "Quantity",
+        "Commission",
+        "High Limit",
+        "Low Limit",
+        "Comment",
+        "Transaction Type",
+    ]
+
+    try:
+        with open(filepath, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for item in req.holdings:
+                qty_val = float(item.total_quantity)
+                qty_str = (
+                    str(int(qty_val))
+                    if qty_val.is_integer()
+                    else f"{qty_val:.6f}".rstrip("0").rstrip(".")
+                )
+                row = {col: "" for col in fieldnames}
+                row["Symbol"] = item.symbol.strip().upper()
+                row["Purchase Price"] = f"{float(item.avg_buy_price):.2f}"
+                row["Quantity"] = qty_str
+                writer.writerow(row)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to write CSV file: {e}")
+
+    return {
+        "status": "ok",
+        "filename": filename,
+        "path": filepath,
+        "row_count": len(req.holdings),
+    }
+
+
 @app.post("/api/rh/order")
 def place_rh_order(ticker: str, action: str, quantity: float, price: float, preview: bool = False):
     from trading import state
