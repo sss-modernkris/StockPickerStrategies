@@ -184,6 +184,79 @@ export function StrategyGlossary() {
                             </table>
                         </div>
                     </div>
+
+                    {/* Strategy 003 */}
+                    <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2">
+                            <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30 font-mono text-xs font-bold">
+                                    Strategy 003
+                                </span>
+                                <h4 className="text-base font-semibold text-foreground">
+                                    1-Week Momentum + VWAP Band 1.00–1.04 &amp; Hold Rec (7 Quantitative Filters)
+                                </h4>
+                            </div>
+                            <span className="text-[11px] font-mono text-muted-foreground">ID: strategy_003</span>
+                        </div>
+
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                            Expands Strategy 002&apos;s VWAP band on <strong className="text-foreground">Dow 30, Nasdaq 100, and S&amp;P 500</strong> constituents to <strong className="text-foreground">0%–4% above Willy VWAP</strong> while keeping the active <strong className="text-foreground">Rec = Hold</strong> momentum confirmation and all core MACD/RSI filters.
+                        </p>
+
+                        <div className="overflow-x-auto rounded-lg border border-border/40">
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border/40">
+                                    <tr>
+                                        <th className="p-2.5 w-1/4">Rule / Stage</th>
+                                        <th className="p-2.5 w-1/3">Condition</th>
+                                        <th className="p-2.5">Purpose</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border/20">
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 1: Willy Market</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">Close &gt; Willy VWAP</td>
+                                        <td className="p-2.5 text-muted-foreground">Confirms bullish trend above volume-weighted average price.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 2: 1-Wk Strategy Value</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">1-Week Value &gt; $10,000</td>
+                                        <td className="p-2.5 text-muted-foreground">Verifies positive trailing 1-week backtested strategy return.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 3: Price / Willy VWAP</td>
+                                        <td className="p-2.5 font-mono text-violet-400">1.00 &lt; Price / Willy VWAP &lt; 1.04</td>
+                                        <td className="p-2.5 text-muted-foreground">Allows moderately stronger breakouts up to 4% above Willy VWAP while still filtering out overly extended moves.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 4: Action Rec</td>
+                                        <td className="p-2.5 font-mono text-violet-400">Rec = Hold (Close &gt; VWAP &amp; Close Slope &gt; 0)</td>
+                                        <td className="p-2.5 text-muted-foreground">Confirms positive day-over-day closing price momentum alongside bullish VWAP posture.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 5: MACD Histogram</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">-0.5 &lt; MACD Hist &lt; 0.5</td>
+                                        <td className="p-2.5 text-muted-foreground">Avoids overextended momentum extremes and catches early inflections.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 6: MACD Slope</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">MACD Slope &gt; 0</td>
+                                        <td className="p-2.5 text-muted-foreground">Ensures momentum is actively accelerating upward.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 7: RSI (14)</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">30 &lt; RSI(14) &lt; 70</td>
+                                        <td className="p-2.5 text-muted-foreground">Excludes oversold breakdowns and overbought exhaustion zones.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Ranking &amp; Sizing</td>
+                                        <td className="p-2.5 font-mono text-sky-400">Top 5 · Cash ÷ N</td>
+                                        <td className="p-2.5 text-muted-foreground">Sorts by 1-Week Strategy Value descending, selects up to 5 picks, and allocates available cash evenly across qualified tickers without selling existing holdings without approval.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             ),
         },

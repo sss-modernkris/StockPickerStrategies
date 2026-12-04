@@ -10,7 +10,7 @@ import logging
 import math
 import os
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 import numpy as np
@@ -76,6 +76,28 @@ AFTERNOON_BUY_STRATEGIES: List[Dict[str, Any]] = [
             "RSI(14) in (30, 70)",
         ],
     },
+    {
+        "id": "strategy_003",
+        "name": "Strategy 003",
+        "subtitle": "1-Week Momentum + VWAP Band 1.00–1.04 & Hold Rec (7 Filters)",
+        "label": "Strategy 003 — 1-Week Momentum + VWAP Band 1.00–1.04 & Hold Rec (7 Filters)",
+        "description": (
+            "Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 7 quantitative momentum filters: "
+            "Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, "
+            "Price/Willy VWAP in (1.00, 1.04), Rec = Hold, "
+            "MACD Histogram in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70). "
+            "Ranks qualified stocks by 1-Week Strategy Value descending and selects the Top 5 candidates."
+        ),
+        "filters": [
+            "Willy Market = Bull (Close > Willy VWAP)",
+            "1-Week Strategy Value > $10,000",
+            "Price / Willy VWAP in (1.00, 1.04)",
+            "Rec = Hold (Close > Willy VWAP & Close Slope > 0)",
+            "MACD Histogram in (-0.5, 0.5)",
+            "MACD Slope > 0",
+            "RSI(14) in (30, 70)",
+        ],
+    },
 ]
 
 
@@ -104,25 +126,29 @@ class BacktesterAgent:
     def run_daily_analysis(self, strategy_id: str = DEFAULT_STRATEGY_ID) -> Dict[str, Any]:
         """
         Dispatches daily screening & backtesting for the requested Afternoon Buy strategy.
-        Supports Strategy 001 (5 filters) and Strategy 002 (7 filters).
+        Supports Strategy 001 (5 filters), Strategy 002 (7 filters, VWAP 1.00-1.02),
+        and Strategy 003 (7 filters, VWAP 1.00-1.04).
         """
         meta = get_strategy_meta(strategy_id)
         if strategy_id == "strategy_001":
-            return self._run_momentum_strategy(meta, require_vwap_band=False, require_hold_rec=False)
+            return self._run_momentum_strategy(meta, vwap_band=None, require_hold_rec=False)
         if strategy_id == "strategy_002":
-            return self._run_momentum_strategy(meta, require_vwap_band=True, require_hold_rec=True)
+            return self._run_momentum_strategy(meta, vwap_band=(1.00, 1.02), require_hold_rec=True)
+        if strategy_id == "strategy_003":
+            return self._run_momentum_strategy(meta, vwap_band=(1.00, 1.04), require_hold_rec=True)
         raise ValueError(f"Strategy '{strategy_id}' is registered but not implemented yet.")
 
     def _run_momentum_strategy(
         self,
         meta: Dict[str, Any],
-        require_vwap_band: bool = False,
+        vwap_band: Optional[Tuple[float, float]] = None,
         require_hold_rec: bool = False,
     ) -> Dict[str, Any]:
         """
         Executes 1-Week lookback momentum screening on Dow 30, Nasdaq 100, and S&P 500 constituents.
         - Strategy 001: 5 core filters
         - Strategy 002: 5 core filters + Price/Willy VWAP in (1.00, 1.02) + Rec = Hold
+        - Strategy 003: 5 core filters + Price/Willy VWAP in (1.00, 1.04) + Rec = Hold
         """
         start_time = datetime.datetime.now()
         logger.info(f"[{self.name}] Starting systematic {meta['label']} backtest analysis...")
@@ -187,8 +213,8 @@ class BacktesterAgent:
             if strat_val_1w <= 10000.0:
                 continue
 
-            # Optional Filter (Strategy 002): Price/Willy VWAP in (1.00, 1.02)
-            if require_vwap_band and not (1.00 < price_to_willy_vwap < 1.02):
+            # Optional Filter (Strategy 002 / 003): Price/Willy VWAP in (low, high)
+            if vwap_band is not None and not (vwap_band[0] < price_to_willy_vwap < vwap_band[1]):
                 continue
 
             # Optional Filter (Strategy 002): Rec = Hold
