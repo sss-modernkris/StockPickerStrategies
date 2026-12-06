@@ -72,6 +72,18 @@ def calculate_technical_indicators(data: Dict[str, Any]) -> TechnicalIndicators:
         # Calculate ratio of current close to Willy VWAP
         current_close = float(closes.iloc[-1])
         willy_vwap_ratio = current_close / willy_vwap if willy_vwap and willy_vwap != 0 else None
+
+        # 14-day ATR % of Willy VWAP: (ATR_14 / Willy VWAP) * 100
+        willy_vwap_atr = None
+        if "High" in history.columns and "Low" in history.columns and willy_vwap and pd.notna(willy_vwap) and willy_vwap != 0:
+            high_low = history["High"] - history["Low"]
+            high_close = (history["High"] - closes.shift()).abs()
+            low_close = (history["Low"] - closes.shift()).abs()
+            tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+            atr_14_series = tr.rolling(window=min(14, min_len), min_periods=1).mean()
+            atr_14_val = atr_14_series.iloc[-1] if not atr_14_series.empty else None
+            if atr_14_val is not None and pd.notna(atr_14_val):
+                willy_vwap_atr = (float(atr_14_val) / float(willy_vwap)) * 100.0
         
         return TechnicalIndicators(
             sma_50=float(sma_50) if pd.notna(sma_50) else None,
@@ -88,7 +100,8 @@ def calculate_technical_indicators(data: Dict[str, Any]) -> TechnicalIndicators:
             volume=volume if pd.notna(volume) else None,
             volume_avg_20=float(volume_avg_20) if pd.notna(volume_avg_20) else None,
             willy_vwap=float(willy_vwap) if pd.notna(willy_vwap) else None,
-            willy_vwap_ratio=float(willy_vwap_ratio) if willy_vwap_ratio is not None and pd.notna(willy_vwap_ratio) else None
+            willy_vwap_ratio=float(willy_vwap_ratio) if willy_vwap_ratio is not None and pd.notna(willy_vwap_ratio) else None,
+            willy_vwap_atr=float(willy_vwap_atr) if willy_vwap_atr is not None and pd.notna(willy_vwap_atr) else None
         )
     except Exception as e:
         print(f"Error calculating technical indicators: {e}")

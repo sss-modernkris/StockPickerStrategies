@@ -246,7 +246,7 @@ export function runWillyBacktest(
     };
 }
 
-type SortKey = 'ticker' | 'ml_alpha' | 'strat_avg' | 'ranking' | 'rec' | 'options_alpha_rank' | 'close_price' | 'close_slope' | 'willy_vwap_ratio' | 'macd_hist' | 'macd_slope' | 'macd_rel' | 'rsi' | 'rsi_slope' | 'call_delta' | 'gamma' | 'call_theta' | 'vega' | 'delta_theta_ratio' | 'theta_delta_ratio' | 'vol_spread' | 'open_interest' | 'strategy_value' | 'strategy_return' | string;
+type SortKey = 'ticker' | 'ml_alpha' | 'strat_avg' | 'ranking' | 'rec' | 'options_alpha_rank' | 'close_price' | 'close_slope' | 'willy_vwap_ratio' | 'willy_vwap_atr' | 'macd_hist' | 'macd_slope' | 'macd_rel' | 'rsi' | 'rsi_slope' | 'call_delta' | 'gamma' | 'call_theta' | 'vega' | 'delta_theta_ratio' | 'theta_delta_ratio' | 'vol_spread' | 'open_interest' | 'strategy_value' | 'strategy_return' | string;
 type SortDirection = 'asc' | 'desc';
 
 export function ComparisonTable({ analysisData }: ComparisonTableProps) {
@@ -413,6 +413,27 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
             willyVwapRatio = currentPrice / willyVwap;
         }
 
+        // 14-day Willy VWAP ATR (%): (ATR_14 / Willy VWAP) * 100
+        let willyVwapAtr = data.technical_indicators?.willy_vwap_atr ?? null;
+        if (willyVwapAtr === null && priceHistory && priceHistory.length >= 2 && willyVwap !== null && willyVwap !== 0) {
+            const trValues: number[] = [];
+            const startIdx = Math.max(1, priceHistory.length - 14);
+            for (let idx = startIdx; idx < priceHistory.length; idx++) {
+                const curr = priceHistory[idx];
+                const prevClose = priceHistory[idx - 1]?.close;
+                if (curr.high != null && curr.low != null && prevClose != null) {
+                    const hl = curr.high - curr.low;
+                    const hc = Math.abs(curr.high - prevClose);
+                    const lc = Math.abs(curr.low - prevClose);
+                    trValues.push(Math.max(hl, hc, lc));
+                }
+            }
+            if (trValues.length > 0) {
+                const atr14 = trValues.reduce((acc, v) => acc + v, 0) / trValues.length;
+                willyVwapAtr = (atr14 / willyVwap) * 100;
+            }
+        }
+
         const backtest = runWillyBacktest(
             priceHistory,
             initialCapital,
@@ -452,6 +473,7 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
             close_slope: closeSlopeStr,
             close_slope_raw: closeSlopeRaw,
             willy_vwap_ratio: willyVwapRatio,
+            willy_vwap_atr: willyVwapAtr,
             macd_hist: macdHist,
             macd_slope: macdSlope,
             macd_rel: macdRel,
@@ -533,6 +555,9 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
         } else if (sortKey === 'willy_vwap_ratio') {
             valA = a.willy_vwap_ratio ?? -99999;
             valB = b.willy_vwap_ratio ?? -99999;
+        } else if (sortKey === 'willy_vwap_atr') {
+            valA = a.willy_vwap_atr ?? -99999;
+            valB = b.willy_vwap_atr ?? -99999;
         } else if (sortKey === 'strategy_value') {
             valA = a.strategy_value;
             valB = b.strategy_value;
@@ -594,7 +619,7 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
         setIsExporting(true);
         const headers = [
             "Ticker", "ML Alpha", "Strat Avg", "Ranking", "Rec", "Options Alpha Rank Score (0-15)", "Options Alpha Rank (%)", "Stage 1 Stock Score (0-7)", "Stage 2 Options Score (0-8)", "Willy Market", "Strategy Value ($)", "Strategy Return (%)", "Buy & Hold Return (%)", "Close Price", "Close Slope",
-            "Price/Willy VWAP", "MACD Hist", "MACD Slope", "MACD Rel", "RSI", "RSI Slope",
+            "Price/Willy VWAP", "Willy VWAP ATR (%)", "MACD Hist", "MACD Slope", "MACD Rel", "RSI", "RSI Slope",
             "Call Delta (30-45D)", "Gamma", "Call Theta ($/d)", "Vega ($/%)", "Delta/Theta Ratio", "Theta/Delta Ratio", "Daily Theta (%)", "Req Daily Rise ($/d)", "IV (30-45D)", "HV (20D)", "Vol Spread (%)", "Option Liquidity Rating", "Open Interest",
             ...STRATEGY_NAMES
         ];
@@ -617,6 +642,7 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
                 row.close_price !== null ? row.close_price.toFixed(2) : "N/A",
                 row.close_slope,
                 row.willy_vwap_ratio !== null ? row.willy_vwap_ratio.toFixed(3) : "N/A",
+                row.willy_vwap_atr !== null ? `${row.willy_vwap_atr.toFixed(2)}%` : "N/A",
                 row.macd_hist !== null ? row.macd_hist.toFixed(2) : "N/A",
                 row.macd_slope !== null ? row.macd_slope.toFixed(2) : "N/A",
                 row.macd_rel !== null ? row.macd_rel.toFixed(2) : "N/A",
@@ -875,6 +901,13 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
                             Price/Willy VWAP {renderSortIcon("willy_vwap_ratio")}
                         </TableHead>
                         <TableHead
+                            className="font-bold text-cyan-400 cursor-pointer hover:bg-muted/50 whitespace-normal min-w-[95px] text-center sticky top-0 z-30 bg-card shadow-[0_1px_0_0_hsl(var(--border))]"
+                            onClick={() => handleSort('willy_vwap_atr')}
+                            title="14-day Average True Range as a percentage of Willy VWAP: (ATR_14 / Willy VWAP) × 100"
+                        >
+                            Willy VWAP ATR {renderSortIcon("willy_vwap_atr")}
+                        </TableHead>
+                        <TableHead
                             className="font-bold text-teal-500 cursor-pointer hover:bg-muted/50 whitespace-normal min-w-[90px] text-center sticky top-0 z-30 bg-card shadow-[0_1px_0_0_hsl(var(--border))]"
                             onClick={() => handleSort('macd_hist')}
                         >
@@ -1062,6 +1095,13 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
                                             </span>
                                         ) : <span className="text-muted-foreground">N/A</span>}
                                     </TableCell>
+                                    <TableCell className="text-center font-mono text-sm max-w-[95px]">
+                                        {row.willy_vwap_atr != null ? (
+                                            <span className="text-cyan-400 font-semibold">
+                                                {row.willy_vwap_atr.toFixed(2)}%
+                                            </span>
+                                        ) : <span className="text-muted-foreground">N/A</span>}
+                                    </TableCell>
                                     <TableCell className="text-center font-mono text-sm max-w-[90px]">
                                         {row.macd_hist != null ? (
                                             <span className={row.macd_hist > 0 ? "text-green-500 font-semibold" : "text-red-500 font-semibold"}>
@@ -1215,6 +1255,7 @@ export function ComparisonTable({ analysisData }: ComparisonTableProps) {
                 { index: 11, key: "Close Price ($)", value: selectedData.close_price != null ? `$${selectedData.close_price.toFixed(2)}` : "N/A", category: "Price & Technicals", badgeColor: "text-foreground font-semibold" },
                 { index: 12, key: "Close Slope", value: selectedData.close_slope, category: "Price & Technicals", badgeColor: selectedData.close_slope === '+' ? "text-emerald-400 font-bold" : selectedData.close_slope === '-' ? "text-rose-400 font-bold" : "text-foreground" },
                 { index: 13, key: "Price / Willy VWAP", value: selectedData.willy_vwap_ratio != null ? selectedData.willy_vwap_ratio.toFixed(3) : "N/A", category: "Price & Technicals", badgeColor: (selectedData.willy_vwap_ratio ?? 0) >= 1.0 ? "text-emerald-400 font-bold" : "text-rose-400 font-bold" },
+                { index: 14, key: "Willy VWAP ATR (14D %)", value: selectedData.willy_vwap_atr != null ? `${selectedData.willy_vwap_atr.toFixed(2)}%` : "N/A", category: "Price & Technicals", badgeColor: "text-cyan-400 font-bold" },
                 { index: 14, key: "MACD Hist", value: selectedData.macd_hist != null ? (selectedData.macd_hist > 0 ? `+${selectedData.macd_hist.toFixed(2)}` : selectedData.macd_hist.toFixed(2)) : "N/A", category: "Price & Technicals", badgeColor: (selectedData.macd_hist ?? 0) > 0 ? "text-emerald-400" : "text-rose-400" },
                 { index: 15, key: "MACD Slope", value: selectedData.macd_slope != null ? (selectedData.macd_slope > 0 ? `+${selectedData.macd_slope.toFixed(3)}` : selectedData.macd_slope.toFixed(3)) : "N/A", category: "Price & Technicals", badgeColor: (selectedData.macd_slope ?? 0) > 0 ? "text-emerald-400" : "text-rose-400" },
                 { index: 16, key: "MACD Rel Ratio", value: selectedData.macd_rel != null ? (selectedData.macd_rel > 0 ? `+${selectedData.macd_rel.toFixed(3)}` : selectedData.macd_rel.toFixed(3)) : "N/A", category: "Price & Technicals", badgeColor: (selectedData.macd_rel ?? 0) > 0 ? "text-emerald-400 font-bold" : "text-rose-400 font-bold" },

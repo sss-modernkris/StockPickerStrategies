@@ -98,6 +98,28 @@ AFTERNOON_BUY_STRATEGIES: List[Dict[str, Any]] = [
             "RSI(14) in (30, 70)",
         ],
     },
+    {
+        "id": "strategy_004",
+        "name": "Strategy 004",
+        "subtitle": "1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)",
+        "label": "Strategy 004 — 1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)",
+        "description": (
+            "Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 7 quantitative momentum filters: "
+            "Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, "
+            "Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR), Rec = Hold, "
+            "MACD Histogram in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70). "
+            "Ranks qualified stocks by 1-Week Strategy Value descending and selects the Top 5 candidates."
+        ),
+        "filters": [
+            "Willy Market = Bull (Close > Willy VWAP)",
+            "1-Week Strategy Value > $10,000",
+            "Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)",
+            "Rec = Hold (Close > Willy VWAP & Close Slope > 0)",
+            "MACD Histogram in (-0.5, 0.5)",
+            "MACD Slope > 0",
+            "RSI(14) in (30, 70)",
+        ],
+    },
 ]
 
 
@@ -127,7 +149,7 @@ class BacktesterAgent:
         """
         Dispatches daily screening & backtesting for the requested Afternoon Buy strategy.
         Supports Strategy 001 (5 filters), Strategy 002 (7 filters, VWAP 1.00-1.02),
-        and Strategy 003 (7 filters, VWAP 1.00-1.04).
+        Strategy 003 (7 filters, VWAP 1.00-1.04), and Strategy 004 (7 filters, VWAP 1.00 to 1.00+14d VWAP ATR).
         """
         meta = get_strategy_meta(strategy_id)
         if strategy_id == "strategy_001":
@@ -136,6 +158,8 @@ class BacktesterAgent:
             return self._run_momentum_strategy(meta, vwap_band=(1.00, 1.02), require_hold_rec=True)
         if strategy_id == "strategy_003":
             return self._run_momentum_strategy(meta, vwap_band=(1.00, 1.04), require_hold_rec=True)
+        if strategy_id == "strategy_004":
+            return self._run_momentum_strategy(meta, vwap_band=None, require_hold_rec=True, use_dynamic_atr_band=True)
         raise ValueError(f"Strategy '{strategy_id}' is registered but not implemented yet.")
 
     def _run_momentum_strategy(
@@ -143,12 +167,14 @@ class BacktesterAgent:
         meta: Dict[str, Any],
         vwap_band: Optional[Tuple[float, float]] = None,
         require_hold_rec: bool = False,
+        use_dynamic_atr_band: bool = False,
     ) -> Dict[str, Any]:
         """
         Executes 1-Week lookback momentum screening on Dow 30, Nasdaq 100, and S&P 500 constituents.
         - Strategy 001: 5 core filters
         - Strategy 002: 5 core filters + Price/Willy VWAP in (1.00, 1.02) + Rec = Hold
         - Strategy 003: 5 core filters + Price/Willy VWAP in (1.00, 1.04) + Rec = Hold
+        - Strategy 004: 5 core filters + Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR) + Rec = Hold
         """
         start_time = datetime.datetime.now()
         logger.info(f"[{self.name}] Starting systematic {meta['label']} backtest analysis...")
@@ -217,6 +243,20 @@ class BacktesterAgent:
             if vwap_band is not None and not (vwap_band[0] < price_to_willy_vwap < vwap_band[1]):
                 continue
 
+            # Optional Filter (Strategy 004): Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)
+            atr_14_raw = row.get('atr_14', np.nan)
+            willy_vwap_atr_pct = (
+                round((float(atr_14_raw) / willy_vwap) * 100.0, 2)
+                if pd.notna(atr_14_raw) and float(atr_14_raw) > 0
+                else None
+            )
+            if use_dynamic_atr_band:
+                if pd.isna(atr_14_raw) or float(atr_14_raw) <= 0:
+                    continue
+                vwap_atr_upper_ratio = 1.00 + (float(atr_14_raw) / willy_vwap)
+                if not (1.00 < price_to_willy_vwap < vwap_atr_upper_ratio):
+                    continue
+
             # Optional Filter (Strategy 002): Rec = Hold
             if require_hold_rec and rec != "Hold":
                 continue
@@ -272,6 +312,7 @@ class BacktesterAgent:
                 "willy_market": "Bull",
                 "willy_vwap": round(willy_vwap, 2),
                 "price_to_willy_vwap": round(price_to_willy_vwap, 4),
+                "willy_vwap_atr_pct": willy_vwap_atr_pct,
                 "rec": rec,
                 "macd_hist": round(macd_hist, 3),
                 "macd_slope": round(macd_slope, 4),

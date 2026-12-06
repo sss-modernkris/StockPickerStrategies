@@ -127,6 +127,13 @@ def get_backtest_data(tickers: list[str]) -> tuple[dict, pd.DataFrame, pd.DataFr
             
             # Calculate Willy VWAP
             df['willy_vwap'] = calculate_willy_vwap(df)
+
+            # Calculate 14-day ATR (dollar True Range rolling 14-day mean)
+            high_low = highs - lows
+            high_close = (highs - closes.shift()).abs()
+            low_close = (lows - closes.shift()).abs()
+            tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+            df['atr_14'] = tr.rolling(window=14).mean()
             
             # MACD
             exp1 = closes.ewm(span=12, adjust=False).mean()
@@ -207,11 +214,17 @@ def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
             if pd.isna(close_T) or pd.isna(willy_vwap_T) or pd.isna(macd_hist_T) or pd.isna(macd_slope_T) or pd.isna(rsi_T):
                 continue
                 
-            if strategy_num in (1, 3):
-                # Screen Criteria for Strategy 1 & 3
+            if strategy_num in (1, 3, 4):
+                # Screen Criteria for Strategy 1, 3 & 4
                 # 1. Willy Market = Bull (Price > Willy VWAP)
                 if close_T <= willy_vwap_T:
                     continue
+
+                # Strategy 4 additional condition: Close Price < (Willy VWAP + 14-day VWAP ATR)
+                if strategy_num == 4:
+                    atr_14_T = df.loc[T, 'atr_14'] if 'atr_14' in df.columns else np.nan
+                    if pd.isna(atr_14_T) or close_T >= (willy_vwap_T + atr_14_T):
+                        continue
                     
                 # 2. Strategy Value > 10,000 (1-week backtest of $10k initial capital ending on T)
                 one_week_start = T - datetime.timedelta(days=7)

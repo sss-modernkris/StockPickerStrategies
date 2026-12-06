@@ -51,6 +51,7 @@ export interface TechnicalIndicators {
     volume_avg_20?: number;
     willy_vwap?: number;
     willy_vwap_ratio?: number;
+    willy_vwap_atr?: number | null;
 }
 
 export interface TickerAnalysis {

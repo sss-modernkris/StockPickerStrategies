@@ -314,6 +314,22 @@ export function BrokersPanel() {
         'RSI(14) in (30, 70)',
       ],
     },
+    {
+      id: 'strategy_004',
+      name: 'Strategy 004',
+      subtitle: '1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)',
+      label: 'Strategy 004 — 1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)',
+      description: 'Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 7 quantitative momentum filters: Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR), Rec = Hold, MACD Histogram in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70). Ranks qualified stocks by 1-Week Strategy Value descending and selects the Top 5 candidates.',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-Week Strategy Value > $10,000',
+        'Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'MACD Histogram in (-0.5, 0.5)',
+        'MACD Slope > 0',
+        'RSI(14) in (30, 70)',
+      ],
+    },
   ]);
   const [selectedStrategyId, setSelectedStrategyId] = useState<string>('strategy_001');
 

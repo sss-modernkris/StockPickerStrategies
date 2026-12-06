@@ -55,6 +55,7 @@ class TechnicalIndicators(BaseModel):
     volume_avg_20: Optional[float] = None
     willy_vwap: Optional[float] = None
     willy_vwap_ratio: Optional[float] = None
+    willy_vwap_atr: Optional[float] = None
 
 
 class TickerAnalysis(BaseModel):
