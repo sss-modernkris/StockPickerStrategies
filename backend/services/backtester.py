@@ -185,6 +185,46 @@ def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
     
     trades_ledger = []
     total_profit = 0.0
+
+    # For Strategy 5 (Strategy 005), pre-evaluate Strat Avg > 60 once per unique candidate ticker
+    strat5_qualified_set: set[str] = set()
+    if strategy_num == 5:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from agents.backtester_agent import _compute_strat_avg
+
+        pre_pass_tickers: set[str] = set()
+        for T in trading_days:
+            idx = all_dates.index(T)
+            if idx + 2 >= len(all_dates):
+                continue
+            for ticker in tickers:
+                if ticker in pre_pass_tickers:
+                    continue
+                df = indicators.get(ticker)
+                if df is None or T not in df.index:
+                    continue
+                close_T = df.loc[T, 'Close']
+                willy_vwap_T = df.loc[T, 'willy_vwap']
+                if pd.isna(close_T) or pd.isna(willy_vwap_T) or close_T <= willy_vwap_T:
+                    continue
+                df_up_to_T = df.loc[:T]
+                closes_T = df_up_to_T['Close'].dropna()
+                if len(closes_T) < 2 or float(close_T) <= float(closes_T.iloc[-2]):
+                    continue
+                if run_willy_backtest_py(df_up_to_T.iloc[-2:], 10000.0) > 10000.0:
+                    pre_pass_tickers.add(ticker)
+
+        if pre_pass_tickers:
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                fut_map = {pool.submit(_compute_strat_avg, t): t for t in pre_pass_tickers}
+                for fut in as_completed(fut_map):
+                    sym = fut_map[fut]
+                    try:
+                        avg_val = fut.result()
+                        if avg_val is not None and avg_val > 60.0:
+                            strat5_qualified_set.add(sym)
+                    except Exception:
+                        pass
     
     for T in trading_days:
         idx = all_dates.index(T)
@@ -214,7 +254,26 @@ def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
             if pd.isna(close_T) or pd.isna(willy_vwap_T) or pd.isna(macd_hist_T) or pd.isna(macd_slope_T) or pd.isna(rsi_T):
                 continue
                 
-            if strategy_num in (1, 3, 4):
+            if strategy_num == 5:
+                # Screen Criteria for Strategy 5 (Strategy 005 — 4 Filters)
+                # 3. Strat Avg > 60 (pre-evaluated across 10 core strategies)
+                if ticker not in strat5_qualified_set:
+                    continue
+                # 1. Willy Market = Bull (Close > Willy VWAP)
+                if close_T <= willy_vwap_T:
+                    continue
+                # 4. Rec = Hold (Close > Willy VWAP & Close Slope > 0)
+                df_up_to_T = df.loc[:T]
+                closes_T = df_up_to_T['Close'].dropna()
+                if len(closes_T) < 2 or float(close_T) <= float(closes_T.iloc[-2]):
+                    continue
+                # 2. 1-day Strategy Value > $10,000
+                strat_val_1d = run_willy_backtest_py(df_up_to_T.iloc[-2:], 10000.0)
+                if strat_val_1d <= 10000.0:
+                    continue
+                # Rank by 1-day Strategy Value descending
+                selected_tickers.append((ticker, strat_val_1d))
+            elif strategy_num in (1, 3, 4):
                 # Screen Criteria for Strategy 1, 3 & 4
                 # 1. Willy Market = Bull (Price > Willy VWAP)
                 if close_T <= willy_vwap_T:

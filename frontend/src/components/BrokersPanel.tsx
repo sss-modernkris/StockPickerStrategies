@@ -136,7 +136,9 @@ export interface PipelineReport {
       rank: number;
       symbol: string;
       strategy_value_1w: number;
+      strategy_value_1d?: number;
       strategy_return_pct: number;
+      strat_avg?: number;
       current_price: number;
       willy_market: string;
       willy_vwap: number;
@@ -328,6 +330,19 @@ export function BrokersPanel() {
         'MACD Histogram in (-0.5, 0.5)',
         'MACD Slope > 0',
         'RSI(14) in (30, 70)',
+      ],
+    },
+    {
+      id: 'strategy_005',
+      name: 'Strategy 005',
+      subtitle: '1-Day Momentum + Strat Avg > 60 & Hold Rec (4 Filters)',
+      label: 'Strategy 005 — 1-Day Momentum + Strat Avg > 60 & Hold Rec (4 Filters)',
+      description: 'Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 4 quantitative momentum filters: Willy Market Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, Strat Avg > 60, and Rec = Hold (Close > Willy VWAP & Close Slope > 0). Ranks qualified stocks by 1-day Strategy Value descending and selects the Top 5 candidates.',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-day Strategy Value > $10,000',
+        'Strat Avg > 60',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
       ],
     },
   ]);
@@ -1164,8 +1179,15 @@ export function BrokersPanel() {
                             <TableHead className="text-xs text-white">Rank</TableHead>
                             <TableHead className="text-xs text-white">Symbol</TableHead>
                             <TableHead className="text-xs text-right text-white">Price</TableHead>
-                            <TableHead className="text-xs text-right text-white">1-Wk Strategy Value</TableHead>
-                            <TableHead className="text-xs text-right text-white">1-Wk Return</TableHead>
+                            <TableHead className="text-xs text-right text-white">
+                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' ? '1-Day Strategy Value' : '1-Wk Strategy Value'}
+                            </TableHead>
+                            <TableHead className="text-xs text-right text-white">
+                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' ? '1-Day Return' : '1-Wk Return'}
+                            </TableHead>
+                            {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' && (
+                              <TableHead className="text-xs text-right text-white">Strat Avg</TableHead>
+                            )}
                             <TableHead className="text-xs text-white">Willy Market</TableHead>
                             <TableHead className="text-xs text-white">Stock Target</TableHead>
                             <TableHead className="text-xs text-white">ATM Call Option Target</TableHead>
@@ -1177,8 +1199,15 @@ export function BrokersPanel() {
                               <TableCell className="font-bold text-amber-400">#{rec.rank}</TableCell>
                               <TableCell className="font-bold text-white text-sm">{rec.symbol}</TableCell>
                               <TableCell className="text-right font-medium text-emerald-400">{formatMoney(rec.current_price)}</TableCell>
-                              <TableCell className="text-right font-mono text-white">{formatMoney(rec.strategy_value_1w)}</TableCell>
+                              <TableCell className="text-right font-mono text-white">
+                                {formatMoney(rec.strategy_value_1d ?? rec.strategy_value_1w)}
+                              </TableCell>
                               <TableCell className="text-right font-bold text-emerald-400">+{rec.strategy_return_pct}%</TableCell>
+                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' && (
+                                <TableCell className="text-right font-mono text-amber-300">
+                                  {rec.strat_avg != null ? `${rec.strat_avg.toFixed(1)}%` : '—'}
+                                </TableCell>
+                              )}
                               <TableCell>
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                                   {rec.willy_market}
