@@ -32,6 +32,105 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
   const [screenedTickers, setScreenedTickers] = useState<string[]>([]);
   const [screenRun, setScreenRun] = useState<boolean>(false);
   const [screenSaveStatus, setScreenSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [selectedBuyStrategyId, setSelectedBuyStrategyId] = useState<string>('strategy_001');
+  const [lastRunBuyStrategyId, setLastRunBuyStrategyId] = useState<string>('strategy_001');
+  const [buyScreenStrategies, setBuyScreenStrategies] = useState<Array<{
+    id: string;
+    name: string;
+    subtitle: string;
+    label: string;
+    description: string;
+    filters?: string[];
+  }>>([
+    {
+      id: 'strategy_001',
+      name: 'Strategy 001',
+      subtitle: '1-Week Momentum Screener (5 Filters)',
+      label: 'Strategy 001 — 1-Week Momentum Screener (5 Filters)',
+      description: 'Willy Market Bull (Close > Willy VWAP), 1-Week Strategy Value > $10,000, MACD Hist in (-0.5, 0.5), MACD Slope > 0, and RSI(14) in (30, 70).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-Week Strategy Value > $10,000',
+        'MACD Histogram in (-0.5, 0.5)',
+        'MACD Slope > 0',
+        'RSI(14) in (30, 70)',
+      ],
+    },
+    {
+      id: 'strategy_002',
+      name: 'Strategy 002',
+      subtitle: '1-Week Momentum + Tight VWAP Band & Hold Rec (7 Filters)',
+      label: 'Strategy 002 — 1-Week Momentum + Tight VWAP Band & Hold Rec (7 Filters)',
+      description: 'Strategy 001 filters + Price/Willy VWAP in (1.00, 1.02) + Rec = Hold (Close > Willy VWAP & Close Slope > 0).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-Week Strategy Value > $10,000',
+        'Price / Willy VWAP in (1.00, 1.02)',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'MACD Histogram in (-0.5, 0.5)',
+        'MACD Slope > 0',
+        'RSI(14) in (30, 70)',
+      ],
+    },
+    {
+      id: 'strategy_003',
+      name: 'Strategy 003',
+      subtitle: '1-Week Momentum + VWAP Band 1.00–1.04 & Hold Rec (7 Filters)',
+      label: 'Strategy 003 — 1-Week Momentum + VWAP Band 1.00–1.04 & Hold Rec (7 Filters)',
+      description: 'Strategy 001 filters + Price/Willy VWAP in (1.00, 1.04) + Rec = Hold (Close > Willy VWAP & Close Slope > 0).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-Week Strategy Value > $10,000',
+        'Price / Willy VWAP in (1.00, 1.04)',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'MACD Histogram in (-0.5, 0.5)',
+        'MACD Slope > 0',
+        'RSI(14) in (30, 70)',
+      ],
+    },
+    {
+      id: 'strategy_004',
+      name: 'Strategy 004',
+      subtitle: '1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)',
+      label: 'Strategy 004 — 1-Week Momentum + Dynamic VWAP ATR Band & Hold Rec (7 Filters)',
+      description: 'Strategy 001 filters + Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR) + Rec = Hold (Close > Willy VWAP & Close Slope > 0).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-Week Strategy Value > $10,000',
+        'Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'MACD Histogram in (-0.5, 0.5)',
+        'MACD Slope > 0',
+        'RSI(14) in (30, 70)',
+      ],
+    },
+    {
+      id: 'strategy_005',
+      name: 'Strategy 005',
+      subtitle: '1-Day Momentum + Strat Avg > 60 & Hold Rec (4 Filters)',
+      label: 'Strategy 005 — 1-Day Momentum + Strat Avg > 60 & Hold Rec (4 Filters)',
+      description: 'Willy Market Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, Strat Avg > 60, and Rec = Hold (Close > Willy VWAP & Close Slope > 0).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-day Strategy Value > $10,000',
+        'Strat Avg > 60',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+      ],
+    },
+  ]);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/api/agents/strategies`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data && Array.isArray(data.strategies) && data.strategies.length > 0) {
+          setBuyScreenStrategies(data.strategies);
+        }
+      })
+      .catch(() => {
+        // Fallback strategy list already populated
+      });
+  }, []);
 
   // Backtesting state variables
   const [backtestPeriod, setBacktestPeriod] = useState<'1w' | '1m' | '3m' | '6m' | '1y'>('1m');
@@ -303,7 +402,20 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
     setError(null);
     setScreenSaveStatus('idle');
 
-    const results: string[] = [];
+    const CORE_STRATEGY_NAMES = [
+      "WillyAlgo Indicator",
+      "CAN SLIM",
+      "FCF Yield",
+      "GARP",
+      "Low-Vol/Quality",
+      "Pure Growth/Value",
+      "Fundamental/Technical",
+      "Sentiment/Quant",
+      "Earnings Momentum",
+      "Dividend Value",
+    ];
+
+    const matched: Array<{ ticker: string; rankValue: number }> = [];
 
     indexTickers.forEach(ticker => {
       const data = analysisData[ticker];
@@ -313,37 +425,90 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
       if (!priceHistory || priceHistory.length === 0) return;
 
       const currentPrice = priceHistory[priceHistory.length - 1].close;
+      const prevPrice = priceHistory.length >= 2 ? priceHistory[priceHistory.length - 2].close : null;
       const willyVwap = data.technical_indicators?.willy_vwap ?? null;
-      if (currentPrice === null || currentPrice === undefined || willyVwap === null) return;
+      if (currentPrice === null || currentPrice === undefined || willyVwap === null || willyVwap <= 0) return;
 
-      // 1. Willy Market = Bull (Price > Willy VWAP)
-      const isBull = currentPrice > willyVwap;
-      if (!isBull) return;
+      // Filter 1 (All strategies): Willy Market = Bull (Close > Willy VWAP)
+      if (currentPrice <= willyVwap) return;
 
-      // 2. Strategy Value > 10000 (using 1-week backtest)
-      const backtest = runWillyBacktest(priceHistory, 10000, '1w');
-      const isProfitable = backtest.finalValue > 10000;
-      if (!isProfitable) return;
+      const closeSlope = prevPrice !== null && prevPrice !== undefined ? currentPrice - prevPrice : null;
+      const rec = closeSlope !== null && currentPrice > willyVwap && closeSlope > 0 ? "Hold" : "Sell";
 
-      // 3. MACD Hist > -0.5 and < 0.5 (MACD Hist = Line - Signal)
+      if (selectedBuyStrategyId === 'strategy_005') {
+        // Strategy 005: 4 filters
+        // 1. Willy Market = Bull (already checked above)
+        // 2. 1-day Strategy Value > $10,000
+        const backtest1d = runWillyBacktest(priceHistory, 10000, '1d');
+        if (backtest1d.finalValue <= 10000) return;
+
+        // 3. Strat Avg > 60
+        const stratMap = (data.strategies || []).reduce((acc: Record<string, number>, s: any) => {
+          acc[s.strategy_name] = s.match_percentage;
+          return acc;
+        }, {});
+        const stratSum = CORE_STRATEGY_NAMES.reduce((sum, name) => sum + (stratMap[name] || 0), 0);
+        const stratAvg = CORE_STRATEGY_NAMES.length > 0 ? stratSum / CORE_STRATEGY_NAMES.length : 0;
+        if (stratAvg <= 60) return;
+
+        // 4. Rec = Hold (Close > Willy VWAP & Close Slope > 0)
+        if (rec !== "Hold") return;
+
+        matched.push({ ticker, rankValue: backtest1d.finalValue });
+        return;
+      }
+
+      // Strategies 001 – 004
+      // 2. 1-Week Strategy Value > $10,000
+      const backtest1w = runWillyBacktest(priceHistory, 10000, '1w');
+      if (backtest1w.finalValue <= 10000) return;
+
+      const priceToWillyVwap = currentPrice / willyVwap;
+
+      // Strategy 002: Price/Willy VWAP in (1.00, 1.02) & Rec = Hold
+      if (selectedBuyStrategyId === 'strategy_002') {
+        if (!(priceToWillyVwap > 1.00 && priceToWillyVwap < 1.02)) return;
+        if (rec !== "Hold") return;
+      }
+
+      // Strategy 003: Price/Willy VWAP in (1.00, 1.04) & Rec = Hold
+      if (selectedBuyStrategyId === 'strategy_003') {
+        if (!(priceToWillyVwap > 1.00 && priceToWillyVwap < 1.04)) return;
+        if (rec !== "Hold") return;
+      }
+
+      // Strategy 004: Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR) & Rec = Hold
+      if (selectedBuyStrategyId === 'strategy_004') {
+        const willyVwapAtrPct = data.technical_indicators?.willy_vwap_atr ?? null;
+        if (willyVwapAtrPct === null || willyVwapAtrPct <= 0) return;
+        const upperRatio = 1.00 + (willyVwapAtrPct / 100.0);
+        if (!(priceToWillyVwap > 1.00 && priceToWillyVwap < upperRatio)) return;
+        if (rec !== "Hold") return;
+      }
+
+      // MACD Hist in (-0.5, 0.5)
       const macdLine = data.technical_indicators?.macd_line ?? null;
       const macdSignal = data.technical_indicators?.macd_signal ?? null;
       if (macdLine === null || macdSignal === null) return;
       const macdHist = macdLine - macdSignal;
       if (macdHist <= -0.5 || macdHist >= 0.5) return;
 
-      // 4. MACD Slope > 0
+      // MACD Slope > 0
       const macdSlope = data.technical_indicators?.macd_slope ?? null;
       if (macdSlope === null || macdSlope <= 0) return;
 
-      // 5. RSI > 30 and < 70 (RSI 14)
+      // RSI(14) in (30, 70)
       const rsi = data.technical_indicators?.rsi_14 ?? null;
       if (rsi === null || rsi <= 30 || rsi >= 70) return;
 
-      results.push(ticker);
+      matched.push({ ticker, rankValue: backtest1w.finalValue });
     });
 
-    setScreenedTickers(results);
+    // Rank qualified stocks by Strategy Value descending (1-Week for 001–004, 1-Day for 005)
+    matched.sort((a, b) => b.rankValue - a.rankValue);
+
+    setScreenedTickers(matched.map(m => m.ticker));
+    setLastRunBuyStrategyId(selectedBuyStrategyId);
     setScreenRun(true);
   };
 
@@ -1553,16 +1718,31 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!loadingTickers && !loadingAnalysis && indexTickers.length > 0 && (
-                <Button
-                  onClick={runScreen}
-                  size="sm"
-                  variant="outline"
-                  className="rounded-md border-primary/30 hover:bg-primary/10 text-primary font-bold px-4 shadow-sm"
-                >
-                  Run Buy Screen
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Buy Screen Strategy"
+                    value={selectedBuyStrategyId}
+                    onChange={(e) => setSelectedBuyStrategyId(e.target.value)}
+                    title={buyScreenStrategies.find(s => s.id === selectedBuyStrategyId)?.description || ''}
+                    className="h-8 rounded-md border border-primary/30 bg-background px-2.5 text-xs font-semibold text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    {buyScreenStrategies.map((strat) => (
+                      <option key={strat.id} value={strat.id}>
+                        {strat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    onClick={runScreen}
+                    size="sm"
+                    variant="outline"
+                    className="rounded-md border-primary/30 hover:bg-primary/10 text-primary font-bold px-4 shadow-sm"
+                  >
+                    Run Buy Screen
+                  </Button>
+                </div>
               )}
 
               <Button
@@ -3461,16 +3641,18 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
       )}
 
 
-      {screenRun && (
+      {screenRun && (() => {
+        const activeStrat = buyScreenStrategies.find(s => s.id === lastRunBuyStrategyId);
+        return (
         <div className="p-5 rounded-xl border bg-card/60 backdrop-blur-md shadow-sm space-y-4 animate-in fade-in slide-in-from-top-4 duration-300">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="font-bold text-lg flex items-center gap-2">
                 <Check className="w-5 h-5 text-green-500" />
-                Buy Screen Results
+                Buy Screen Results — {activeStrat?.name || 'Strategy 001'}
               </h3>
               <p className="text-xs text-muted-foreground">
-                Screened {indexTickers.length} tickers using Willy Bull, 1-wk Backtest &gt; $10k, MACD Hist |0.5|, MACD Slope &gt; 0, and RSI (30-70).
+                Screened {indexTickers.length} tickers using {activeStrat?.label || 'Strategy 001'}: {activeStrat?.filters ? activeStrat.filters.join(', ') : activeStrat?.description}. Ranked by {lastRunBuyStrategyId === 'strategy_005' ? '1-Day' : '1-Week'} Strategy Value descending.
               </p>
             </div>
 
@@ -3500,18 +3682,22 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
 
           {screenedTickers.length > 0 ? (
             <div className="flex flex-wrap gap-2 pt-1">
-              {screenedTickers.map(ticker => (
+              {screenedTickers.map((ticker, idx) => (
                 <span
                   key={ticker}
-                  className="px-2.5 py-1 rounded-md text-xs font-bold bg-green-500/10 text-green-500 border border-green-500/20"
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold border ${
+                    idx < 5
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                      : 'bg-green-500/10 text-green-500 border-green-500/20'
+                  }`}
                 >
-                  {ticker}
+                  {idx < 5 ? `#${idx + 1} ` : ''}{ticker}
                 </span>
               ))}
             </div>
           ) : (
             <p className="text-sm text-muted-foreground italic pt-1">
-              No tickers matched all 5 quantitative screen criteria.
+              No tickers matched all {activeStrat?.name || 'selected strategy'} criteria.
             </p>
           )}
 
@@ -3522,7 +3708,8 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {error && (
         <div className="bg-destructive/10 text-destructive border border-destructive/20 p-4 rounded-lg flex items-start gap-3">
