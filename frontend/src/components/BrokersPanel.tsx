@@ -345,6 +345,20 @@ export function BrokersPanel() {
         'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
       ],
     },
+    {
+      id: 'strategy_006',
+      name: 'Strategy 006',
+      subtitle: '1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)',
+      label: 'Strategy 006 — 1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)',
+      description: 'Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 5 quantitative momentum filters: Willy Market Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, Strat Avg > 60, Rec = Hold (Close > Willy VWAP & Close Slope > 0), and Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR). Ranks qualified stocks by 1-day Strategy Value descending and selects the Top 5 candidates.',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-day Strategy Value > $10,000',
+        'Strat Avg > 60',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)',
+      ],
+    },
   ]);
   const [selectedStrategyId, setSelectedStrategyId] = useState<string>('strategy_001');
 
@@ -1180,12 +1194,12 @@ export function BrokersPanel() {
                             <TableHead className="text-xs text-white">Symbol</TableHead>
                             <TableHead className="text-xs text-right text-white">Price</TableHead>
                             <TableHead className="text-xs text-right text-white">
-                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' ? '1-Day Strategy Value' : '1-Wk Strategy Value'}
+                              {(pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' || pipelineReport.stage_1_backtester.strategy_id === 'strategy_006') ? '1-Day Strategy Value' : '1-Wk Strategy Value'}
                             </TableHead>
                             <TableHead className="text-xs text-right text-white">
-                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' ? '1-Day Return' : '1-Wk Return'}
+                              {(pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' || pipelineReport.stage_1_backtester.strategy_id === 'strategy_006') ? '1-Day Return' : '1-Wk Return'}
                             </TableHead>
-                            {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' && (
+                            {(pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' || pipelineReport.stage_1_backtester.strategy_id === 'strategy_006') && (
                               <TableHead className="text-xs text-right text-white">Strat Avg</TableHead>
                             )}
                             <TableHead className="text-xs text-white">Willy Market</TableHead>
@@ -1203,7 +1217,7 @@ export function BrokersPanel() {
                                 {formatMoney(rec.strategy_value_1d ?? rec.strategy_value_1w)}
                               </TableCell>
                               <TableCell className="text-right font-bold text-emerald-400">+{rec.strategy_return_pct}%</TableCell>
-                              {pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' && (
+                              {(pipelineReport.stage_1_backtester.strategy_id === 'strategy_005' || pipelineReport.stage_1_backtester.strategy_id === 'strategy_006') && (
                                 <TableCell className="text-right font-mono text-amber-300">
                                   {rec.strat_avg != null ? `${rec.strat_avg.toFixed(1)}%` : '—'}
                                 </TableCell>

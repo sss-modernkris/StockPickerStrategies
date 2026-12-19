@@ -140,6 +140,26 @@ AFTERNOON_BUY_STRATEGIES: List[Dict[str, Any]] = [
             "Rec = Hold (Close > Willy VWAP & Close Slope > 0)",
         ],
     },
+    {
+        "id": "strategy_006",
+        "name": "Strategy 006",
+        "subtitle": "1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)",
+        "label": "Strategy 006 — 1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)",
+        "description": (
+            "Screens Dow 30, Nasdaq 100, and S&P 500 constituents using 5 quantitative momentum filters: "
+            "Willy Market Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, "
+            "Strat Avg > 60, Rec = Hold (Close > Willy VWAP & Close Slope > 0), and "
+            "Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR). "
+            "Ranks qualified stocks by 1-day Strategy Value descending and selects the Top 5 candidates."
+        ),
+        "filters": [
+            "Willy Market = Bull (Close > Willy VWAP)",
+            "1-day Strategy Value > $10,000",
+            "Strat Avg > 60",
+            "Rec = Hold (Close > Willy VWAP & Close Slope > 0)",
+            "Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)",
+        ],
+    },
 ]
 
 _STRAT_AVG_CACHE: Dict[str, Tuple[float, float]] = {}
@@ -231,16 +251,20 @@ class BacktesterAgent:
         if strategy_id == "strategy_004":
             return self._run_momentum_strategy(meta, vwap_band=None, require_hold_rec=True, use_dynamic_atr_band=True)
         if strategy_id == "strategy_005":
-            return self._run_strategy_005(meta)
+            return self._run_1d_strat_avg_strategy(meta, use_dynamic_atr_band=False)
+        if strategy_id == "strategy_006":
+            return self._run_1d_strat_avg_strategy(meta, use_dynamic_atr_band=True)
         raise ValueError(f"Strategy '{strategy_id}' is registered but not implemented yet.")
 
-    def _run_strategy_005(self, meta: Dict[str, Any]) -> Dict[str, Any]:
+    def _run_1d_strat_avg_strategy(self, meta: Dict[str, Any], use_dynamic_atr_band: bool = False) -> Dict[str, Any]:
         """
-        Executes Strategy 005 on Dow 30, Nasdaq 100, and S&P 500 constituents using 4 filters:
+        Executes Strategy 005 (4 filters) or Strategy 006 (5 filters, adding Dynamic 14-day VWAP ATR band)
+        on Dow 30, Nasdaq 100, and S&P 500 constituents:
         1. Willy Market = Bull (Close > Willy VWAP)
         2. 1-day Strategy Value > $10,000
         3. Strat Avg > 60
         4. Rec = Hold (Close > Willy VWAP & Close Slope > 0)
+        5. (Strategy 006) Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)
         Ranks qualified stocks by 1-day Strategy Value descending and selects the Top 5 candidates.
         """
         start_time = datetime.datetime.now()
@@ -297,20 +321,30 @@ class BacktesterAgent:
             if strat_val_1d <= 10000.0:
                 continue
 
+            # Optional Filter 5 (Strategy 006): Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)
+            price_to_willy_vwap = close / willy_vwap
+            if use_dynamic_atr_band:
+                atr_14_raw = row.get("atr_14", np.nan)
+                if pd.isna(atr_14_raw) or float(atr_14_raw) <= 0:
+                    continue
+                vwap_atr_upper_ratio = 1.00 + (float(atr_14_raw) / willy_vwap)
+                if not (1.00 < price_to_willy_vwap < vwap_atr_upper_ratio):
+                    continue
+
             pre_candidates.append({
                 "ticker": ticker,
                 "row": row,
                 "close": close,
                 "willy_vwap": willy_vwap,
-                "price_to_willy_vwap": close / willy_vwap,
+                "price_to_willy_vwap": price_to_willy_vwap,
                 "closes_up_to_latest": closes_up_to_latest,
                 "strat_val_1d": strat_val_1d,
                 "rec": rec,
             })
 
         logger.info(
-            f"[{self.name}] Strategy 005 pre-screened {len(pre_candidates)}/{len(tickers)} tickers "
-            f"(Bull + 1D Value > $10k + Rec=Hold). Evaluating Strat Avg > 60..."
+            f"[{self.name}] {meta['name']} pre-screened {len(pre_candidates)}/{len(tickers)} tickers "
+            f"(Bull + 1D Value > $10k + Rec=Hold{' + VWAP ATR Band' if use_dynamic_atr_band else ''}). Evaluating Strat Avg > 60..."
         )
 
         # Stage B: Parallel Strat Avg > 60 evaluation (Filter 3)

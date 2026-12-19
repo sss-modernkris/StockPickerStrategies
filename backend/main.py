@@ -1293,6 +1293,15 @@ def get_30d_backtest_strategy5(period: str = "1m"):
         raise HTTPException(status_code=500, detail=f"Backtest Strategy 5 execution failed: {str(e)}")
 
 
+@app.get("/api/backtest-30d/strategy6")
+def get_30d_backtest_strategy6(period: str = "1m"):
+    try:
+        result = execute_30d_backtest(strategy_num=6, period=period)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Backtest Strategy 6 execution failed: {str(e)}")
+
+
 @app.get("/api/backtest-30d/options")
 def get_options_backtest(period: str = "1m", exit_mode: str = "intraday_2"):
     """

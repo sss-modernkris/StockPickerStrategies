@@ -388,6 +388,69 @@ export function StrategyGlossary() {
                             </table>
                         </div>
                     </div>
+
+                    {/* Strategy 006 */}
+                    <div className="rounded-lg border border-border/50 bg-muted/20 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2">
+                            <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30 font-mono text-xs font-bold">
+                                    Strategy 006
+                                </span>
+                                <h4 className="text-base font-semibold text-foreground">
+                                    1-Day Momentum + Strat Avg &gt; 60 + Dynamic VWAP ATR Band &amp; Hold Rec (5 Quantitative Filters)
+                                </h4>
+                            </div>
+                            <span className="text-[11px] font-mono text-muted-foreground">ID: strategy_006</span>
+                        </div>
+
+                        <p className="text-xs text-muted-foreground leading-relaxed">
+                            Combines Strategy 005&apos;s short-term 1-day momentum and multi-strategy conviction (<strong className="text-foreground">Strat Avg &gt; 60%</strong>) with Strategy 004&apos;s volatility-adaptive <strong className="text-foreground">14-day VWAP ATR</strong> upper ceiling (<code className="bg-muted px-1 py-0.5 rounded font-mono">1.00 + ATR_14 / Willy VWAP</code>) to avoid chasing overextended breakouts. Ranks qualified candidates by <strong className="text-foreground">1-day Strategy Value</strong> descending and selects the Top 5.
+                        </p>
+
+                        <div className="overflow-x-auto rounded-lg border border-border/40">
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border/40">
+                                    <tr>
+                                        <th className="p-2.5 w-1/4">Rule / Stage</th>
+                                        <th className="p-2.5 w-1/3">Condition</th>
+                                        <th className="p-2.5">Purpose</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border/20">
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 1: Willy Market</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">Close &gt; Willy VWAP</td>
+                                        <td className="p-2.5 text-muted-foreground">Confirms bullish trend above volume-weighted average price.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 2: 1-Day Strategy Value</td>
+                                        <td className="p-2.5 font-mono text-emerald-400">1-Day Value &gt; $10,000</td>
+                                        <td className="p-2.5 text-muted-foreground">Verifies positive trailing 1-day Willy backtested strategy value.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 3: Strat Avg</td>
+                                        <td className="p-2.5 font-mono text-amber-400">Strat Avg &gt; 60%</td>
+                                        <td className="p-2.5 text-muted-foreground">Requires average match score above 60% across all 10 core quantitative strategies.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 4: Action Rec</td>
+                                        <td className="p-2.5 font-mono text-amber-400">Rec = Hold (Close &gt; VWAP &amp; Close Slope &gt; 0)</td>
+                                        <td className="p-2.5 text-muted-foreground">Confirms positive day-over-day closing price momentum alongside bullish VWAP posture.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Filter 5: Dynamic VWAP ATR Band</td>
+                                        <td className="p-2.5 font-mono text-violet-400">1.00 &lt; Price / Willy VWAP &lt; 1.00 + 14D VWAP ATR</td>
+                                        <td className="p-2.5 text-muted-foreground">Keeps entries within 1× each stock&apos;s 14-day ATR above Willy VWAP without chasing overextended moves.</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="p-2.5 font-semibold text-foreground">Ranking &amp; Sizing</td>
+                                        <td className="p-2.5 font-mono text-sky-400">Top 5 · Cash ÷ N</td>
+                                        <td className="p-2.5 text-muted-foreground">Sorts by 1-day Strategy Value descending, selects up to 5 picks, and allocates available cash evenly across qualified tickers without selling existing holdings without approval.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             ),
         },
@@ -1597,6 +1660,21 @@ export function StrategyGlossary() {
             ]
         },
         {
+            id: "backtest-30d-strategy6",
+            icon: <Activity className="w-5 h-5 text-violet-500" />,
+            title: "30-Day Strategy 6 Backtesting (Strategy 006)",
+            badge: "Historical Simulation (1-Day Momentum + Strat Avg > 60 + VWAP ATR Band)",
+            description: "Runs a daily historical simulation using all 5 Strategy 006 filters: Willy Market = Bull, 1-day Strategy Value > $10,000, Strat Avg > 60%, Rec = Hold, and Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR), ranking qualified candidates by 1-day Strategy Value descending.",
+            formula: "Willy VWAP < Close < (Willy VWAP + 14D ATR)  ∧  1-Day Value > $10,000  ∧  Strat Avg > 60%  ∧  Rec = Hold",
+            bullets: [
+                { label: "Step 1: Universe Selection", text: "Screens Dow 30, Nasdaq 100, and S&P 500 constituents from the Top Tickers universe." },
+                { label: "Step 2: 5 Quantitative Momentum Filters", text: "Requires Willy Market = Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, Strat Avg > 60%, Rec = Hold (Close > Willy VWAP & Close Slope > 0), PLUS Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)." },
+                { label: "Step 3: Rank & Select Top 5", text: "Ranks qualifying candidates by their 1-day Strategy Value in descending order and selects the top 5 tickers." },
+                { label: "Step 4: Trade Execution (Entry & Exit)", text: "Simulates entering positions at 3:00 PM on T+1 with $2,000 per position (max $10,000 daily budget) and liquidating at 11:00 AM on T+2." },
+                { label: "Step 5: ROI Calculation", text: "Accumulates daily gains/losses across the selected lookback window to calculate Total Profit, ROI, and benchmark comparisons (Dow, S&P 500, Nasdaq 100)." }
+            ]
+        },
+        {
             id: "options-backtest",
             icon: <Zap className="w-5 h-5 text-amber-500" />,
             title: "Options Strategy Backtesting & P&L Analytics",
@@ -2283,7 +2361,7 @@ export function StrategyGlossary() {
             item.description.toLowerCase().includes(query) ||
             (item.bullets && item.bullets.some(b => b.label.toLowerCase().includes(query) || b.text.toLowerCase().includes(query))) ||
             (item.formula && item.formula.toLowerCase().includes(query)) ||
-            (item.id === 'afternoon-buy-strategies' && "Afternoon Buy Strategies Brokers Pipeline Strategy 001 Strategy 002 Strategy 003 Strategy 004 Strategy 005 strategy_001 strategy_002 strategy_003 strategy_004 strategy_005 VWAP Band 1.00 1.02 1.04 ATR 14-day Hold Rec Momentum 1-day Strat Avg 60".toLowerCase().includes(query)) ||
+            (item.id === 'afternoon-buy-strategies' && "Afternoon Buy Strategies Brokers Pipeline Strategy 001 Strategy 002 Strategy 003 Strategy 004 Strategy 005 Strategy 006 strategy_001 strategy_002 strategy_003 strategy_004 strategy_005 strategy_006 VWAP Band 1.00 1.02 1.04 ATR 14-day Hold Rec Momentum 1-day Strat Avg 60".toLowerCase().includes(query)) ||
             (item.id === 'danaher-fundamental-data' && "Danaher Corporation Fundamental Trading Data Company Profile Valuation Metrics Financial Highlights Trading Information Beta Forward P/E Market Cap Revenue FCF Margin Short Name Long Name Sector Industry Exchange Country Website Debt".toLowerCase().includes(query)) ||
             (item.id === 'call-option-stats-matrix' && "Call Option Stats Matrix 14 Indicators Checklist Trend Support Volume RSI MACD ATR RS SPY Spread Delta Theta Earnings Expected Move".toLowerCase().includes(query)) ||
             (item.id === 'compare-charts-linear-fit' && "Compare Matrix Indicators Call Option Significance Current Price Linear Fit Slope Standard Deviation Residual Volatility Strike Selection Delta Theta".toLowerCase().includes(query)) ||
@@ -2301,6 +2379,7 @@ export function StrategyGlossary() {
             (item.id === 'backtest-30d-strategy3' && "30-Day Strategy 3 Backtesting Model Historical Simulation Universe Selection Trades ROI Timeline Shift 2:50 PM".toLowerCase().includes(query)) ||
             (item.id === 'backtest-30d-strategy4' && "30-Day Strategy 4 Backtesting Model Historical Simulation Universe Selection Trades ROI VWAP ATR Band 14 day".toLowerCase().includes(query)) ||
             (item.id === 'backtest-30d-strategy5' && "30-Day Strategy 5 Backtesting Strategy 005 Model Historical Simulation Universe Selection Trades ROI 1-day Strat Avg 60 Hold Rec".toLowerCase().includes(query)) ||
+            (item.id === 'backtest-30d-strategy6' && "30-Day Strategy 6 Backtesting Strategy 006 Model Historical Simulation Universe Selection Trades ROI 1-day Strat Avg 60 Hold Rec VWAP ATR Band 14 day".toLowerCase().includes(query)) ||
             (item.id === 'options-backtest' && "Options Strategy Backtesting Black-Scholes Call Premium Strike Expiry Intraday Relative Hold Baseline P&L Leverage Theta Volatility".toLowerCase().includes(query)) ||
             (item.id === 'options-alpha-rank' && "Options Alpha Rank Stage 1 Stage 2 Bullish Tickers Call Option Greeks Efficiency Delta Theta Ratio Daily Decay DTE 30 45 Bid Ask Liquidity".toLowerCase().includes(query)) ||
             (item.id === 'ai-agents-pipeline' && "Backtester Agent Broker Agent Robinhood MCP Model Context Protocol Sandbox Automated 2:00 PM EST Rebalance Stock Option Calls Fractional Shares Two-Pass Integer Sizing 2000 Divide by N v20261115 v20261123 v20261124 v20261125 Two-Phase 11:00 AM Morning Sell".toLowerCase().includes(query))

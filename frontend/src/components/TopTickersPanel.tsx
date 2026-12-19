@@ -117,6 +117,20 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
         'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
       ],
     },
+    {
+      id: 'strategy_006',
+      name: 'Strategy 006',
+      subtitle: '1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)',
+      label: 'Strategy 006 — 1-Day Momentum + Strat Avg > 60 + Dynamic VWAP ATR Band & Hold Rec (5 Filters)',
+      description: 'Willy Market Bull (Close > Willy VWAP), 1-day Strategy Value > $10,000, Strat Avg > 60, Rec = Hold (Close > Willy VWAP & Close Slope > 0), and Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR).',
+      filters: [
+        'Willy Market = Bull (Close > Willy VWAP)',
+        '1-day Strategy Value > $10,000',
+        'Strat Avg > 60',
+        'Rec = Hold (Close > Willy VWAP & Close Slope > 0)',
+        'Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)',
+      ],
+    },
   ]);
 
   useEffect(() => {
@@ -133,7 +147,7 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
   }, []);
 
   // Backtesting state variables
-  const [backtestPeriod, setBacktestPeriod] = useState<'1w' | '1m' | '3m' | '6m' | '1y'>('1m');
+  const [backtestPeriod, setBacktestPeriod] = useState<'1d' | '2d' | '1w' | '1m' | '3m' | '6m' | '1y'>('1m');
   const [backtestLoading, setBacktestLoading] = useState<boolean>(false);
   const [backtestResult, setBacktestResult] = useState<any>(null);
   const [showLedger, setShowLedger] = useState<boolean>(false);
@@ -172,6 +186,14 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
   const [backtest5Error, setBacktest5Error] = useState<string | null>(null);
   const [csvSaving5, setCsvSaving5] = useState<boolean>(false);
   const [csvSaveSuccess5, setCsvSaveSuccess5] = useState<boolean>(false);
+
+  // Strategy 6 State variables (Strategy 006)
+  const [backtest6Loading, setBacktest6Loading] = useState<boolean>(false);
+  const [backtest6Result, setBacktest6Result] = useState<any>(null);
+  const [showLedger6, setShowLedger6] = useState<boolean>(false);
+  const [backtest6Error, setBacktest6Error] = useState<string | null>(null);
+  const [csvSaving6, setCsvSaving6] = useState<boolean>(false);
+  const [csvSaveSuccess6, setCsvSaveSuccess6] = useState<boolean>(false);
 
   // Options Strategy State variables
   const [backtestOptionsLoading, setBacktestOptionsLoading] = useState<boolean>(false);
@@ -435,8 +457,8 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
       const closeSlope = prevPrice !== null && prevPrice !== undefined ? currentPrice - prevPrice : null;
       const rec = closeSlope !== null && currentPrice > willyVwap && closeSlope > 0 ? "Hold" : "Sell";
 
-      if (selectedBuyStrategyId === 'strategy_005') {
-        // Strategy 005: 4 filters
+      if (selectedBuyStrategyId === 'strategy_005' || selectedBuyStrategyId === 'strategy_006') {
+        // Strategy 005 (4 filters) & Strategy 006 (5 filters: + Dynamic VWAP ATR Band)
         // 1. Willy Market = Bull (already checked above)
         // 2. 1-day Strategy Value > $10,000
         const backtest1d = runWillyBacktest(priceHistory, 10000, '1d');
@@ -453,6 +475,15 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
 
         // 4. Rec = Hold (Close > Willy VWAP & Close Slope > 0)
         if (rec !== "Hold") return;
+
+        // 5. (Strategy 006) Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)
+        if (selectedBuyStrategyId === 'strategy_006') {
+          const willyVwapAtrPct = data.technical_indicators?.willy_vwap_atr ?? null;
+          if (willyVwapAtrPct === null || willyVwapAtrPct <= 0) return;
+          const priceToWillyVwap = currentPrice / willyVwap;
+          const upperRatio = 1.00 + (willyVwapAtrPct / 100.0);
+          if (!(priceToWillyVwap > 1.00 && priceToWillyVwap < upperRatio)) return;
+        }
 
         matched.push({ ticker, rankValue: backtest1d.finalValue });
         return;
@@ -802,6 +833,25 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
     }
   };
 
+  const run30DayBacktest6 = async () => {
+    setBacktest6Loading(true);
+    setBacktest6Error(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/backtest-30d/strategy6?period=${backtestPeriod}`);
+      if (!res.ok) {
+        throw new Error(`Backtest Strategy 6 failed (Status ${res.status})`);
+      }
+      const data = await res.json();
+      setBacktest6Result(data);
+      setShowLedger6(true);
+    } catch (err: any) {
+      console.error(err);
+      setBacktest6Error(err.message || "Failed to run Strategy 6 backtest.");
+    } finally {
+      setBacktest6Loading(false);
+    }
+  };
+
   const runOptionsBacktest = async () => {
     setBacktestOptionsLoading(true);
     setBacktestOptionsError(null);
@@ -1094,6 +1144,98 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
       setError(`Failed to save Strategy 5 backtest ledger CSV: ${err.message}`);
     } finally {
       setCsvSaving5(false);
+    }
+  };
+
+  const saveBacktestLedgerCsv6 = async () => {
+    if (!backtest6Result || !backtest6Result.trades || backtest6Result.trades.length === 0) return;
+
+    setCsvSaving6(true);
+    try {
+      const headers = [
+        "Screen Date",
+        "Entry Date (3:00 PM)",
+        "Exit Date (11:00 AM)",
+        "Ticker",
+        "Buy Price",
+        "Sell Price",
+        "Shares",
+        "Ticker Profit ($)",
+        "Dow Jones 30 (%)",
+        "S&P 500 (%)",
+        "Nasdaq 100 (%)",
+        "Daily Total Profit ($)",
+        "Daily Return (%)"
+      ];
+
+      const rows: string[] = [];
+      backtest6Result.trades.forEach((day: any) => {
+        const dowRet = day.dow_return !== undefined ? day.dow_return.toFixed(2) : "0.00";
+        const spRet = day.sp_return !== undefined ? day.sp_return.toFixed(2) : "0.00";
+        const ndxRet = day.nasdaq_return !== undefined ? day.nasdaq_return.toFixed(2) : "0.00";
+        const dailyProfitPct = ((day.daily_profit / 10000.0) * 100.0).toFixed(2);
+
+        if (!day.tickers || day.tickers.length === 0) {
+          rows.push([
+            day.screen_date,
+            day.buy_date,
+            day.sell_date,
+            "N/A",
+            "0",
+            "0",
+            "0",
+            "0",
+            dowRet,
+            spRet,
+            ndxRet,
+            day.daily_profit.toFixed(2),
+            dailyProfitPct
+          ].map(v => `"${v}"`).join(","));
+        } else {
+          day.tickers.forEach((t: any) => {
+            rows.push([
+              day.screen_date,
+              day.buy_date,
+              day.sell_date,
+              t.ticker,
+              t.buy_price.toFixed(2),
+              t.sell_price.toFixed(2),
+              t.shares.toFixed(2),
+              t.profit.toFixed(2),
+              dowRet,
+              spRet,
+              ndxRet,
+              day.daily_profit.toFixed(2),
+              dailyProfitPct
+            ].map(v => `"${v}"`).join(","));
+          });
+        }
+      });
+
+      const csvContent = [headers.map(h => `"${h}"`).join(","), ...rows].join("\n") + "\n";
+
+      const res = await fetch(`${API_BASE_URL}/api/save_csv`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          filename: 'Backtest_Ledger_Strategy6.csv',
+          content: csvContent
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error(`Failed to save CSV (Status ${res.status})`);
+      }
+
+      setCsvSaveSuccess6(true);
+      setTimeout(() => setCsvSaveSuccess6(false), 3000);
+    } catch (err: any) {
+      console.error(err);
+      setError(`Failed to save Strategy 6 backtest ledger CSV: ${err.message}`);
+    } finally {
+      setCsvSaving6(false);
     }
   };
 
@@ -1829,8 +1971,10 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
                 Strategy Backtest Timeframe:
               </span>
-              <div className="flex bg-muted/80 p-1 rounded-md border gap-1">
+              <div className="flex bg-muted/80 p-1 rounded-md border gap-1 flex-wrap">
                 {[
+                  { label: '1 Day', value: '1d' },
+                  { label: '2 Days', value: '2d' },
                   { label: '1 Wk', value: '1w' },
                   { label: '1 Mo', value: '1m' },
                   { label: '3 Mo', value: '3m' },
@@ -2081,6 +2225,53 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
                   className="rounded-md font-semibold text-primary hover:bg-primary/10 self-end sm:self-auto"
                 >
                   {showLedger5 ? "Hide Trade Ledger" : "Show Trade Ledger"}
+                </Button>
+              )}
+            </div>
+
+            {/* Strategy 6 Row (Strategy 006) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-muted-foreground/5">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  onClick={run30DayBacktest6}
+                  disabled={backtest6Loading}
+                  size="sm"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-md shadow-sm w-full sm:w-auto"
+                  title="Strategy 006: Willy Market = Bull, 1-day Strategy Value > $10,000, Strat Avg > 60, Rec = Hold, Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR); Top 5 by 1-day Strategy Value, exit at 11:00 AM on T+2"
+                >
+                  {backtest6Loading && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                  {backtest6Loading ? "Running Backtest..." : `Run ${backtestPeriod.toUpperCase()} Strategy 6 Backtest`}
+                </Button>
+                <span className="text-sm font-semibold text-muted-foreground font-mono flex items-center gap-2 flex-wrap">
+                  <span>
+                    ROI:{" "}
+                    <span className={backtest6Result ? (backtest6Result.total_profit >= 0 ? "text-green-500 font-bold" : "text-red-500 font-bold") : "text-muted-foreground"}>
+                      {backtest6Result ? (backtest6Result.total_profit >= 0 ? "+" : "-") : ""}${backtest6Result ? Math.abs(backtest6Result.total_profit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00"}
+                    </span>{" "}
+                    (
+                    <span className={backtest6Result ? (backtest6Result.roi_pct >= 0 ? "text-green-500 font-bold" : "text-red-500 font-bold") : "text-muted-foreground"}>
+                      {backtest6Result ? (backtest6Result.roi_pct >= 0 ? "+" : "-") : ""}{backtest6Result ? Math.abs(backtest6Result.roi_pct).toFixed(1) : "0.0"}%
+                    </span>
+                    )
+                  </span>
+                  {backtest6Result && backtest6Result.sp500_pct_change !== undefined && (
+                    <span className="text-xs border-l pl-2 border-muted-foreground/30 font-normal">
+                      S&P 500:{" "}
+                      <span className={backtest6Result.sp500_pct_change >= 0 ? "text-green-500 font-bold" : "text-red-500 font-bold"}>
+                        {backtest6Result.sp500_pct_change >= 0 ? "+" : ""}{backtest6Result.sp500_pct_change.toFixed(2)}%
+                      </span>
+                    </span>
+                  )}
+                </span>
+              </div>
+              {backtest6Result && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setShowLedger6(!showLedger6)}
+                  size="sm"
+                  className="rounded-md font-semibold text-primary hover:bg-primary/10 self-end sm:self-auto"
+                >
+                  {showLedger6 ? "Hide Trade Ledger" : "Show Trade Ledger"}
                 </Button>
               )}
             </div>
@@ -2975,6 +3166,113 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
         </div>
       )}
 
+      {backtest6Error && (
+        <div className="bg-destructive/10 text-destructive border border-destructive/20 p-4 rounded-lg flex items-start gap-3 mt-4">
+          <Info className="w-5 h-5 mt-0.5 shrink-0" />
+          <div className="text-sm font-medium">{backtest6Error}</div>
+        </div>
+      )}
+
+      {showLedger6 && backtest6Result && (
+        <div className="p-5 rounded-xl border bg-card/60 backdrop-blur-md shadow-sm space-y-4 mt-4 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="flex items-center justify-between border-b pb-3 border-muted-foreground/10">
+            <div className="space-y-1">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <Check className="w-5 h-5 text-green-500" />
+                {backtestPeriod.toUpperCase()} Strategy 6 Backtest Trade Ledger (Strategy 006)
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Chronological ledger of executed entries and exits based on Strategy 006 (Willy Market = Bull, 1-day Strategy Value &gt; $10,000, Strat Avg &gt; 60, Rec = Hold, Price/Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR); Top 5 by 1-day Strategy Value, exit at 11:00 AM on T+2).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                onClick={saveBacktestLedgerCsv6}
+                disabled={csvSaving6}
+                size="sm"
+                className={`font-bold rounded-md shadow-sm transition-all duration-300 ${csvSaveSuccess6
+                    ? 'bg-green-600 hover:bg-green-700 text-white'
+                    : 'bg-primary hover:bg-primary/90 text-primary-foreground'
+                  }`}
+              >
+                {csvSaving6 && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+                {csvSaveSuccess6 ? 'Saved successfully!' : 'Save to Backtest_Ledger_Strategy6.csv'}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setShowLedger6(false)}
+                size="sm"
+                className="rounded-md"
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[400px] overflow-y-auto rounded-lg border">
+            <table className="w-full text-sm text-left border-collapse">
+              <thead className="bg-muted/70 sticky top-0 z-10 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="p-3 font-semibold border-b">Screen Date</th>
+                  <th className="p-3 font-semibold border-b">Entry Date (3:00 PM)</th>
+                  <th className="p-3 font-semibold border-b">Exit Date (11:00 AM)</th>
+                  <th className="p-3 font-semibold border-b">Tickers Traded & Details</th>
+                  <th className="p-3 font-semibold border-b text-right">Dow Jones 30</th>
+                  <th className="p-3 font-semibold border-b text-right">S&P 500</th>
+                  <th className="p-3 font-semibold border-b text-right">Nasdaq 100</th>
+                  <th className="p-3 font-semibold border-b text-right">Daily Return</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {backtest6Result.trades.map((day: any, dIdx: number) => (
+                  <tr key={dIdx} className="hover:bg-muted/30 transition-colors">
+                    <td className="p-3 font-medium font-mono">{day.screen_date}</td>
+                    <td className="p-3 font-mono text-muted-foreground">{day.buy_date}</td>
+                    <td className="p-3 font-mono text-muted-foreground">{day.sell_date}</td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-2">
+                        {day.tickers.map((t: any, tIdx: number) => (
+                          <div
+                            key={tIdx}
+                            className="text-xs p-2 rounded-md border bg-card/50 flex flex-col gap-0.5 shadow-xs"
+                          >
+                            <span className="font-bold text-primary">{t.ticker}</span>
+                            <span className="text-[10px] text-muted-foreground">
+                              Buy: ${t.buy_price.toFixed(2)} | Sell: ${t.sell_price.toFixed(2)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground font-mono">
+                              Shares: {t.shares.toFixed(2)}
+                            </span>
+                            <span className={`font-semibold font-mono ${t.profit >= 0 ? "text-green-500" : "text-red-500"}`}>
+                              {t.profit >= 0 ? "+" : ""}${t.profit.toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                        {day.tickers.length === 0 && (
+                          <span className="text-xs text-muted-foreground italic">No tickers matched screens on this day</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className={`p-3 text-right font-mono ${day.dow_return >= 0 ? "text-green-500" : "text-red-500"}`}>
+                      {day.dow_return >= 0 ? "+" : ""}{day.dow_return.toFixed(2)}%
+                    </td>
+                    <td className={`p-3 text-right font-mono ${day.sp_return >= 0 ? "text-green-500" : "text-red-500"}`}>
+                      {day.sp_return >= 0 ? "+" : ""}{day.sp_return.toFixed(2)}%
+                    </td>
+                    <td className={`p-3 text-right font-mono ${day.nasdaq_return >= 0 ? "text-green-500" : "text-red-500"}`}>
+                      {day.nasdaq_return >= 0 ? "+" : ""}{day.nasdaq_return.toFixed(2)}%
+                    </td>
+                    <td className={`p-3 text-right font-mono font-bold ${day.daily_profit >= 0 ? "text-green-500" : "text-red-500"}`}>
+                      {day.daily_profit >= 0 ? "+" : ""}${day.daily_profit.toFixed(2)} ({day.daily_profit >= 0 ? "+" : ""}{((day.daily_profit / 10000.0) * 100.0).toFixed(2)}%)
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {backtestOptionsError && (
         <div className="bg-amber-500/10 text-amber-400 border border-amber-500/20 p-4 rounded-lg flex items-start gap-3 mt-4">
           <Info className="w-5 h-5 mt-0.5 shrink-0" />
@@ -3652,7 +3950,7 @@ export function TopTickersPanel({ analysisData, onUpdateAnalysisData }: TopTicke
                 Buy Screen Results — {activeStrat?.name || 'Strategy 001'}
               </h3>
               <p className="text-xs text-muted-foreground">
-                Screened {indexTickers.length} tickers using {activeStrat?.label || 'Strategy 001'}: {activeStrat?.filters ? activeStrat.filters.join(', ') : activeStrat?.description}. Ranked by {lastRunBuyStrategyId === 'strategy_005' ? '1-Day' : '1-Week'} Strategy Value descending.
+                Screened {indexTickers.length} tickers using {activeStrat?.label || 'Strategy 001'}: {activeStrat?.filters ? activeStrat.filters.join(', ') : activeStrat?.description}. Ranked by {(lastRunBuyStrategyId === 'strategy_005' || lastRunBuyStrategyId === 'strategy_006') ? '1-Day' : '1-Week'} Strategy Value descending.
               </p>
             </div>
 

@@ -163,32 +163,56 @@ def get_backtest_data(tickers: list[str]) -> tuple[dict, pd.DataFrame, pd.DataFr
     
     return indicators, daily_data, data_30m
 
-def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
-    tickers = load_universe_tickers()
-    indicators, daily_data, data_30m = get_backtest_data(tickers)
-    
+def _select_backtest_trading_days(
+    all_dates: list,
+    period: str,
+    exit_offset: int = 2,
+) -> tuple[list, datetime.date]:
+    """
+    Returns (trading_days, start_date) for the requested backtest period.
+    For '1d' and '2d', selects the most recent 1 or 2 completed screen days
+    (whose exit at T + exit_offset exists in all_dates) so 1-day and 2-day
+    backtests always yield completed trades on weekdays, weekends, and holidays.
+    """
+    p = str(period or "1m").lower().strip()
+    today = datetime.datetime.now().date()
+
+    if p in ("1d", "2d"):
+        count = 1 if p == "1d" else 2
+        if len(all_dates) <= exit_offset:
+            return [], today
+        end_idx = len(all_dates) - exit_offset
+        start_idx = max(0, end_idx - count)
+        selected = all_dates[start_idx:end_idx]
+        start_date = selected[0].date() if selected else today
+        return selected, start_date
+
     PERIOD_DAYS_MAP = {
         "1w": 7,
         "1m": 30,
         "3m": 90,
         "6m": 180,
-        "1y": 365
+        "1y": 365,
     }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-    
-    # Define the calendar lookback window
-    today = datetime.datetime.now().date()
+    lookback_days = PERIOD_DAYS_MAP.get(p, 30)
     start_date = today - datetime.timedelta(days=lookback_days)
-    
-    all_dates = sorted(list(daily_data.index))
     trading_days = [d for d in all_dates if d.date() >= start_date]
+    return trading_days, start_date
+
+
+def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
+    tickers = load_universe_tickers()
+    indicators, daily_data, data_30m = get_backtest_data(tickers)
+
+    all_dates = sorted(list(daily_data.index))
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=2)
     
     trades_ledger = []
     total_profit = 0.0
 
-    # For Strategy 5 (Strategy 005), pre-evaluate Strat Avg > 60 once per unique candidate ticker
+    # For Strategy 5 (Strategy 005) & Strategy 6 (Strategy 006), pre-evaluate Strat Avg > 60 once per unique candidate ticker
     strat5_qualified_set: set[str] = set()
-    if strategy_num == 5:
+    if strategy_num in (5, 6):
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from agents.backtester_agent import _compute_strat_avg
 
@@ -207,6 +231,10 @@ def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
                 willy_vwap_T = df.loc[T, 'willy_vwap']
                 if pd.isna(close_T) or pd.isna(willy_vwap_T) or close_T <= willy_vwap_T:
                     continue
+                if strategy_num == 6:
+                    atr_14_T = df.loc[T, 'atr_14'] if 'atr_14' in df.columns else np.nan
+                    if pd.isna(atr_14_T) or float(atr_14_T) <= 0 or float(close_T) >= (float(willy_vwap_T) + float(atr_14_T)):
+                        continue
                 df_up_to_T = df.loc[:T]
                 closes_T = df_up_to_T['Close'].dropna()
                 if len(closes_T) < 2 or float(close_T) <= float(closes_T.iloc[-2]):
@@ -254,14 +282,19 @@ def execute_30d_backtest(strategy_num: int = 1, period: str = "1m") -> dict:
             if pd.isna(close_T) or pd.isna(willy_vwap_T) or pd.isna(macd_hist_T) or pd.isna(macd_slope_T) or pd.isna(rsi_T):
                 continue
                 
-            if strategy_num == 5:
-                # Screen Criteria for Strategy 5 (Strategy 005 — 4 Filters)
+            if strategy_num in (5, 6):
+                # Screen Criteria for Strategy 5 (Strategy 005 — 4 Filters) & Strategy 6 (Strategy 006 — 5 Filters)
                 # 3. Strat Avg > 60 (pre-evaluated across 10 core strategies)
                 if ticker not in strat5_qualified_set:
                     continue
                 # 1. Willy Market = Bull (Close > Willy VWAP)
                 if close_T <= willy_vwap_T:
                     continue
+                # 5. (Strategy 6) Price / Willy VWAP in (1.00, 1.00 + 14-day VWAP ATR)
+                if strategy_num == 6:
+                    atr_14_T = df.loc[T, 'atr_14'] if 'atr_14' in df.columns else np.nan
+                    if pd.isna(atr_14_T) or float(atr_14_T) <= 0 or float(close_T) >= (float(willy_vwap_T) + float(atr_14_T)):
+                        continue
                 # 4. Rec = Hold (Close > Willy VWAP & Close Slope > 0)
                 df_up_to_T = df.loc[:T]
                 closes_T = df_up_to_T['Close'].dropna()
@@ -512,21 +545,6 @@ def execute_options_backtest(period: str = "1m", exit_mode: str = "intraday") ->
     tickers = load_universe_tickers()
     indicators, daily_data, data_30m = get_backtest_data(tickers)
 
-    PERIOD_DAYS_MAP = {
-        "1w": 7,
-        "1m": 30,
-        "3m": 90,
-        "6m": 180,
-        "1y": 365
-    }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-
-    today = datetime.datetime.now().date()
-    start_date = today - datetime.timedelta(days=lookback_days)
-
-    all_dates = sorted(list(daily_data.index))
-    trading_days = [d for d in all_dates if d.date() >= start_date]
-
     RISK_FREE_RATE = 0.05          # 5% annual risk-free rate
     CAPITAL_PER_TRADE = 2000.0    # $2,000 per options position
     WEEKLY_EXPIRY_DAYS = 7        # Default weekly expiry ~7 calendar days out
@@ -541,6 +559,9 @@ def execute_options_backtest(period: str = "1m", exit_mode: str = "intraday") ->
         match = re.search(r'\d+', exit_mode_lower)
         selected_exit_days = int(match.group()) if match else 2
         mode_label = f"T+{selected_exit_days} Intraday"
+
+    all_dates = sorted(list(daily_data.index))
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=max(2, selected_exit_days))
 
     # Pre-screen top 5 tickers for each trading day T
     screened_by_date = {}
@@ -878,20 +899,8 @@ def execute_trend_options_backtest(period: str = "1m") -> dict:
     tickers = load_universe_tickers()
     indicators, daily_data, data_30m = get_backtest_data(tickers)
 
-    PERIOD_DAYS_MAP = {
-        "1w": 7,
-        "1m": 30,
-        "3m": 90,
-        "6m": 180,
-        "1y": 365
-    }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-
-    today = datetime.datetime.now().date()
-    start_date = today - datetime.timedelta(days=lookback_days)
-
     all_dates = sorted(list(daily_data.index))
-    trading_days = [d for d in all_dates if d.date() >= start_date]
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=6)
 
     RISK_FREE_RATE = 0.05          # 5% annual risk-free rate
     CAPITAL_PER_TRADE = 2000.0    # $2,000 per options position
@@ -1137,15 +1146,6 @@ def execute_slope_options_backtest(period: str = "1m", slope_period: str = "2w")
     tickers = load_universe_tickers()
     indicators, daily_data, data_30m = get_backtest_data(tickers)
 
-    PERIOD_DAYS_MAP = {
-        "1w": 7,
-        "1m": 30,
-        "3m": 90,
-        "6m": 180,
-        "1y": 365
-    }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-
     SLOPE_WINDOW_MAP = {
         "1w": 5,
         "2w": 10,
@@ -1156,11 +1156,8 @@ def execute_slope_options_backtest(period: str = "1m", slope_period: str = "2w")
     }
     slope_window = SLOPE_WINDOW_MAP.get(slope_period.lower(), 10)
 
-    today = datetime.datetime.now().date()
-    start_date = today - datetime.timedelta(days=lookback_days)
-
     all_dates = sorted(list(daily_data.index))
-    trading_days = [d for d in all_dates if d.date() >= start_date]
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=6)
 
     RISK_FREE_RATE = 0.05          # 5% annual risk-free rate
     CAPITAL_PER_TRADE = 2000.0    # $2,000 per options position
@@ -1407,15 +1404,6 @@ def execute_slope_options_2day_backtest(period: str = "1m", slope_period: str = 
     tickers = load_universe_tickers()
     indicators, daily_data, data_30m = get_backtest_data(tickers)
 
-    PERIOD_DAYS_MAP = {
-        "1w": 7,
-        "1m": 30,
-        "3m": 90,
-        "6m": 180,
-        "1y": 365
-    }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-
     SLOPE_WINDOW_MAP = {
         "1w": 5,
         "2w": 10,
@@ -1426,11 +1414,8 @@ def execute_slope_options_2day_backtest(period: str = "1m", slope_period: str = 
     }
     slope_window = SLOPE_WINDOW_MAP.get(slope_period.lower(), 10)
 
-    today = datetime.datetime.now().date()
-    start_date = today - datetime.timedelta(days=lookback_days)
-
     all_dates = sorted(list(daily_data.index))
-    trading_days = [d for d in all_dates if d.date() >= start_date]
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=2)
 
     RISK_FREE_RATE = 0.05          # 5% annual risk-free rate
     CAPITAL_PER_TRADE = 2000.0    # $2,000 per options position
@@ -1679,20 +1664,8 @@ def execute_toptickers_options_backtest(period: str = "1m") -> dict:
     tickers = load_universe_tickers()
     indicators, daily_data, data_30m = get_backtest_data(tickers)
 
-    PERIOD_DAYS_MAP = {
-        "1w": 7,
-        "1m": 30,
-        "3m": 90,
-        "6m": 180,
-        "1y": 365
-    }
-    lookback_days = PERIOD_DAYS_MAP.get(period.lower(), 30)
-
-    today = datetime.datetime.now().date()
-    start_date = today - datetime.timedelta(days=lookback_days)
-
     all_dates = sorted(list(daily_data.index))
-    trading_days = [d for d in all_dates if d.date() >= start_date]
+    trading_days, start_date = _select_backtest_trading_days(all_dates, period, exit_offset=6)
 
     RISK_FREE_RATE = 0.05          # 5% annual risk-free rate
     CAPITAL_PER_TRADE = 2000.0    # $2,000 per options position
