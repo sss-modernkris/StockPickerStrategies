@@ -248,6 +248,8 @@ export function BrokersPanel() {
   const [tradeTicker, setTradeTicker] = useState('NVDA');
   const [tradeAction, setTradeAction] = useState<'BUY' | 'SELL'>('BUY');
   const [tradeQty, setTradeQty] = useState('10');
+  const [tradeInputMode, setTradeInputMode] = useState<'QTY' | 'CASH'>('QTY');
+  const [tradeCash, setTradeCash] = useState('2000');
   const [tradePrice, setTradePrice] = useState('125.00');
   const [priceLoading, setPriceLoading] = useState(false);
   const [tradeError, setTradeError] = useState<string | null>(null);
@@ -760,6 +762,32 @@ export function BrokersPanel() {
     }
   };
 
+  const resolveTradeQuantity = (price: number): { qty: number | null; error?: string } => {
+    if (tradeInputMode === 'CASH') {
+      const cash = parseFloat(tradeCash);
+      if (isNaN(cash) || cash <= 0) {
+        return { qty: null, error: "Please enter a valid positive cash amount." };
+      }
+      const computed =
+        sizingMode === 'FRACTIONAL'
+          ? Number((cash / price).toFixed(6))
+          : Math.floor(cash / price);
+      if (computed <= 0) {
+        return {
+          qty: null,
+          error: `Cash amount ($${cash.toFixed(2)}) is less than 1 whole share at $${price.toFixed(2)} (switch to Fractional sizing or increase cash).`,
+        };
+      }
+      return { qty: computed };
+    }
+
+    const qty = parseFloat(tradeQty);
+    if (isNaN(qty) || qty <= 0) {
+      return { qty: null, error: "Please enter a valid positive quantity." };
+    }
+    return { qty };
+  };
+
   const handleRhTradeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTradeError(null);
@@ -771,16 +799,18 @@ export function BrokersPanel() {
       return;
     }
 
-    const qty = parseFloat(tradeQty);
     const price = parseFloat(tradePrice);
-    if (isNaN(qty) || qty <= 0) {
-      setTradeError("Please enter a valid positive quantity.");
-      return;
-    }
     if (isNaN(price) || price <= 0) {
       setTradeError("Please enter a valid positive price.");
       return;
     }
+
+    const resolved = resolveTradeQuantity(price);
+    if (resolved.qty === null) {
+      setTradeError(resolved.error || "Please enter a valid positive quantity.");
+      return;
+    }
+    const qty = resolved.qty;
 
     try {
       const res = await fetch(
@@ -816,16 +846,18 @@ export function BrokersPanel() {
       return;
     }
 
-    const qty = parseFloat(tradeQty);
     const price = parseFloat(tradePrice);
-    if (isNaN(qty) || qty <= 0) {
-      setTradeError("Please enter a valid positive quantity.");
-      return;
-    }
     if (isNaN(price) || price <= 0) {
       setTradeError("Please enter a valid positive price.");
       return;
     }
+
+    const resolved = resolveTradeQuantity(price);
+    if (resolved.qty === null) {
+      setTradeError(resolved.error || "Please enter a valid positive quantity.");
+      return;
+    }
+    const qty = resolved.qty;
 
     try {
       setTradePreviewing(true);
@@ -2325,15 +2357,86 @@ export function BrokersPanel() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1.5">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Quantity</label>
-                        <Input
-                          type="number"
-                          step="any"
-                          placeholder="10"
-                          value={tradeQty}
-                          onChange={(e) => setTradeQty(e.target.value)}
-                          className="bg-black/45 border-white/10 rounded-md text-white h-9 text-xs"
-                        />
+                        <div className="flex justify-between items-center gap-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            {tradeInputMode === 'CASH' ? 'Cash ($)' : 'Quantity'}
+                          </label>
+                          <div className="inline-flex rounded border border-white/10 bg-black/40 p-0.5 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => setTradeInputMode('QTY')}
+                              className={`px-1.5 py-0.5 rounded font-semibold transition-colors ${
+                                tradeInputMode === 'QTY'
+                                  ? 'bg-emerald-500 text-black'
+                                  : 'text-muted-foreground hover:text-white'
+                              }`}
+                            >
+                              Qty
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const q = parseFloat(tradeQty);
+                                const p = parseFloat(tradePrice);
+                                if (!isNaN(q) && q > 0 && !isNaN(p) && p > 0 && (!tradeCash || parseFloat(tradeCash) <= 0)) {
+                                  setTradeCash((q * p).toFixed(2));
+                                }
+                                setTradeInputMode('CASH');
+                              }}
+                              className={`px-1.5 py-0.5 rounded font-semibold transition-colors ${
+                                tradeInputMode === 'CASH'
+                                  ? 'bg-emerald-500 text-black'
+                                  : 'text-muted-foreground hover:text-white'
+                              }`}
+                            >
+                              Cash $
+                            </button>
+                          </div>
+                        </div>
+                        {tradeInputMode === 'CASH' ? (
+                          <Input
+                            type="number"
+                            step="any"
+                            placeholder="2000"
+                            value={tradeCash}
+                            onChange={(e) => setTradeCash(e.target.value)}
+                            className="bg-black/45 border-white/10 rounded-md text-white h-9 text-xs font-mono"
+                          />
+                        ) : (
+                          <Input
+                            type="number"
+                            step="any"
+                            placeholder="10"
+                            value={tradeQty}
+                            onChange={(e) => setTradeQty(e.target.value)}
+                            className="bg-black/45 border-white/10 rounded-md text-white h-9 text-xs"
+                          />
+                        )}
+                        {(() => {
+                          const p = parseFloat(tradePrice);
+                          if (isNaN(p) || p <= 0) return null;
+                          if (tradeInputMode === 'CASH') {
+                            const c = parseFloat(tradeCash);
+                            if (isNaN(c) || c <= 0) return null;
+                            const estShares =
+                              sizingMode === 'FRACTIONAL'
+                                ? Number((c / p).toFixed(6))
+                                : Math.floor(c / p);
+                            const estCost = estShares * p;
+                            return (
+                              <div className="text-[10px] font-mono text-emerald-400/90 leading-tight">
+                                Est: {formatShares(estShares)} shs ({formatMoney(estCost)})
+                              </div>
+                            );
+                          }
+                          const q = parseFloat(tradeQty);
+                          if (isNaN(q) || q <= 0) return null;
+                          return (
+                            <div className="text-[10px] font-mono text-muted-foreground leading-tight">
+                              Est. Total: {formatMoney(q * p)}
+                            </div>
+                          );
+                        })()}
                       </div>
                       <div className="space-y-1.5">
                         <div className="flex justify-between items-center">
